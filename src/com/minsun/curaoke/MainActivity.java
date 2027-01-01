@@ -784,8 +784,12 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "var o=MediaSource.isTypeSupported.bind(MediaSource);"
                 + "MediaSource.isTypeSupported=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return false;return o(t);};}"
                 + "var s=document.createElement('style');s.textContent='html,body,video{background:#000!important;}';document.head&&document.head.appendChild(s);"
-                + "setInterval(function(){var v=document.querySelector('video');if(!v)return;"
+                + "setInterval(function(){var v=document.querySelector('video');if(!v){"
+                + "var tile=document.querySelector('ytlr-tile-renderer[focused],ytlr-tile-renderer');"
+                + "if(tile&&!window.__cuProf){window.__cuProf=true;tile.click();setTimeout(function(){window.__cuProf=false;},1500);}"
+                + "return;}"
                 + "if(!v.__cuBound){v.__cuBound=true;v.addEventListener('ended',function(){CUraokeBridge.onEnded();});}"
+                + "if(v.paused&&v.readyState>=2&&!v.__cuStarted){v.__cuStarted=true;v.play().catch(function(){});}"
                 + "CUraokeBridge.onTime(Math.floor((v.currentTime||0)*1000),Math.floor((v.duration||0)*1000),!!v.paused);"
                 + "},800);})();";
         wv.evaluateJavascript(js, null);
@@ -799,7 +803,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         webPaused = false;
         surfaceView.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
-        fallbackWebView.loadUrl("https://www.youtube.com/tv#/watch?v=" + videoId);
+        fallbackWebView.loadUrl("https://www.youtube.com/tv?v=" + videoId);
         showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
     }
 
