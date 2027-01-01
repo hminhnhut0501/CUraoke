@@ -723,6 +723,10 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         WebView wv = new WebView(this);
         wv.setBackgroundColor(Color.BLACK);
         wv.setFocusable(false);
+        wv.setLayerType(View.LAYER_TYPE_NONE, null);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -755,9 +759,19 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && url.contains("youtube.com")) {
+                    injectWebPlayerHooks(view);
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                injectWebPlayerHooks(view);
+                if (url != null && url.contains("youtube.com")) {
+                    injectWebPlayerHooks(view);
+                }
             }
         });
         return wv;
@@ -781,17 +795,29 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         String js = "(function(){try{"
                 + "if(window.MediaSource&&MediaSource.isTypeSupported&&!window.__cuMs){window.__cuMs=true;"
                 + "var o=MediaSource.isTypeSupported.bind(MediaSource);"
-                + "MediaSource.isTypeSupported=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return false;return o(t);};}"
+                + "MediaSource.isTypeSupported=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return false;return o(t);};"
+                + "var c=HTMLMediaElement.prototype.canPlayType;"
+                + "HTMLMediaElement.prototype.canPlayType=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return '';return c.call(this,t);};"
+                + "if(navigator.mediaCapabilities&&navigator.mediaCapabilities.decodingInfo){"
+                + "var d=navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);"
+                + "navigator.mediaCapabilities.decodingInfo=function(cfg){var v=cfg&&cfg.video;"
+                + "if(v&&((v.contentType&&/av01|av1|vp09|vp9|vp8/i.test(v.contentType))||(v.height&&v.height>1080))){"
+                + "return Promise.resolve({supported:false,smooth:false,powerEfficient:false});}return d(cfg);};}"
+                + "}"
                 + "if(!document.getElementById('cu-fs-css')&&document.head){"
                 + "var s=document.createElement('style');s.id='cu-fs-css';"
                 + "s.textContent='html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}"
                 + "#player-container-id,#movie_player,.html5-video-player,.html5-video-container,video{"
                 + "position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
                 + "max-width:100vw!important;max-height:100vh!important;object-fit:contain!important;background:#000!important;}"
-                + ".ytp-chrome-top,.ytp-chrome-bottom,.ytp-unmute{display:none!important;}';"
+                + ".ytp-chrome-top,.ytp-chrome-bottom,.ytp-watermark,.ytp-pause-overlay,.ytp-unmute,"
+                + "ytm-watch-metadata,ytm-item-section-renderer,ytm-comments-entry-point-header-renderer,"
+                + "ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer{display:none!important;}';"
                 + "document.head.appendChild(s);}"
                 + "if(!window.__cuHook){window.__cuHook=true;"
-                + "setInterval(function(){var v=document.querySelector('video');if(!v)return;"
+                + "setInterval(function(){var err=document.querySelector('.ytp-error');"
+                + "if(err&&location.pathname.indexOf('/embed/')===0&&!window.__cuErr){window.__cuErr=true;CUraokeBridge.onEmbedError();return;}"
+                + "var v=document.querySelector('video');if(!v)return;"
                 + "if(!v.__cuBound){v.__cuBound=true;v.addEventListener('ended',function(){CUraokeBridge.onEnded();});}"
                 + "if(v.muted){"
                 + "var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){"
@@ -813,7 +839,12 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         webPaused = false;
         surfaceView.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
-        fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + videoId);
+        java.util.Map<String, String> hdrs = new java.util.HashMap<>();
+        hdrs.put("Referer", "https://www.youtube.com/");
+        fallbackWebView.loadUrl(
+                "https://www.youtube.com/embed/" + videoId
+                        + "?autoplay=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1",
+                hdrs);
         showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
     }
 
@@ -828,6 +859,15 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         @JavascriptInterface
         public void onEnded() {
             main.post(() -> onSongCompleted());
+        }
+
+        @JavascriptInterface
+        public void onEmbedError() {
+            main.post(() -> {
+                if (usingWebPlayer && currentSong != null && fallbackWebView != null) {
+                    fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + currentSong.id);
+                }
+            });
         }
     }
 

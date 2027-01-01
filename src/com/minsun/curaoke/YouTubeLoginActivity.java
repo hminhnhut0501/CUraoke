@@ -84,12 +84,14 @@ public class YouTubeLoginActivity extends Activity {
         // Top-right helper bar
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        Button doneBtn = mkBtn("Đã xong ✓", v -> finishWithLogin(null));
         switchModeBtn = mkBtn("Đăng nhập Email/MK", v -> toggleMode());
         Button closeBtn = mkBtn("Quay lại", v -> finish());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = 16;
-        bar.addView(switchModeBtn);
+        bar.addView(doneBtn);
+        bar.addView(switchModeBtn, lp);
         bar.addView(closeBtn, lp);
 
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
@@ -146,13 +148,13 @@ public class YouTubeLoginActivity extends Activity {
                     "(function(){try{"
                             + "var h=(location.hash||'').toLowerCase();"
                             + "var cfg=window.ytcfg&&window.ytcfg.get?window.ytcfg.get('LOGGED_IN'):false;"
+                            + "var hasProf=!!document.querySelector('ytlr-tile-renderer,ytlr-avatar,img[src*=\"yt3.ggpht\"]');"
                             + "var tok='';"
                             + "for(var i=0;i<localStorage.length;i++){"
                             + "var k=localStorage.key(i),v=localStorage.getItem(k)||'';"
                             + "if(v.indexOf('access_token')>=0){try{var p=JSON.parse(v);if(p.access_token)tok=p.access_token;}catch(e){}}"
                             + "}"
-                            + "if(cfg||tok||(!h.includes('sign_in')&&document.querySelector('ytlr-avatar,img[src*=\"yt3.ggpht\"]'))){"
-                            + "return 'OK:'+tok;}"
+                            + "if(cfg||tok||(!h.includes('sign_in')&&hasProf)){return 'OK:'+tok;}"
                             + "return 'WAIT';"
                             + "}catch(e){return 'WAIT';}})();",
                     res -> {
