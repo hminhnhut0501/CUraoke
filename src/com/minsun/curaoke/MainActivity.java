@@ -3,15 +3,15 @@ package com.minsun.curaoke;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.util.LruCache;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,36 +32,35 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.UUID;
 
 /**
- * CUraoke: Ad-free Android TV Karaoke combining VXM's QR LAN remote + Tone shift
- * with Ctube's YouTube Login, full InnerTube search, Favorites & History.
+ * CUraoke TV: Ultra-minimalist Karaoke receiver.
+ * - Idle TV screen: Brand + Scannable QR Code + YouTube Login button (auto-hidden once signed in).
+ * - Video loading: Pure black screen with centered loader until video is fullscreen 1280x720, unmuted & playing.
+ * - All search, queue, tone, favorites, history & cheering controlled from phone Web Remote.
  */
 public class MainActivity extends Activity implements KaraokeServer.Controller, SurfaceHolder.Callback {
 
     private static final int REQ_YT_LOGIN = 101;
-    private static final int TAB_SEARCH = 0;
-    private static final int TAB_FAV = 1;
-    private static final int TAB_HIST = 2;
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final LruCache<String, Bitmap> thumbCache = new LruCache<>(40);
     private KaraokeServer server;
 
     private SurfaceView surfaceView;
@@ -77,24 +76,16 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private volatile boolean webPaused = true;
     private Bitmap emptyVideoPoster;
 
-    private LinearLayout overlayRoot;
-    private LinearLayout listContainer;
-    private LinearLayout queueContainer;
-    private LinearLayout keyboardBox;
-    private EditText searchInput;
+    private LinearLayout qrHomeOverlay;
+    private LinearLayout videoLoaderOverlay;
+    private TextView loaderTitleView;
     private TextView hudBanner;
-    private TextView statusText;
-    private TextView nowTitleView;
-    private TextView toneLabelView;
     private TextView scoreCardView;
-    private Button tabSearchBtn, tabFavBtn, tabHistBtn, loginBtn, scoringBtn;
+    private Button loginBtn;
     private ImageView qrImageView;
     private TextView qrUrlView;
+    private TextView queueStatusView;
 
-    private int activeTab = TAB_SEARCH;
-    private String lastSearchQuery = "";
-    private String searchNextToken = "";
-    private final List<YouTubeClient.Song> currentResults = new ArrayList<>();
     private final List<YouTubeClient.Song> queue = Collections.synchronizedList(new ArrayList<>());
     private YouTubeClient.Song currentSong = null;
     private float toneSemitones = 0f;
@@ -107,15 +98,14 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyFullscreen();
 
-        buildUi();
+        buildMinimalUi();
         server = new KaraokeServer(this, this);
         server.start();
         refreshQrUi();
-        refreshQueueUi();
-        runDefaultSearch();
+        updateLoginButton();
     }
 
-    private void buildUi() {
+    private void buildMinimalUi() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -130,10 +120,34 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         root.addView(fallbackWebView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // HUD top-left banner (shown when overlay is hidden)
+        // Pure black loader overlay shown while video buffers & scales to fullscreen
+        videoLoaderOverlay = new LinearLayout(this);
+        videoLoaderOverlay.setOrientation(LinearLayout.VERTICAL);
+        videoLoaderOverlay.setGravity(Gravity.CENTER);
+        videoLoaderOverlay.setBackgroundColor(Color.BLACK);
+        videoLoaderOverlay.setVisibility(View.GONE);
+
+        ProgressBar spinner = new ProgressBar(this);
+        spinner.setIndeterminate(true);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(0xFFDFEC2B));
+        videoLoaderOverlay.addView(spinner, new LinearLayout.LayoutParams(dp(56), dp(56)));
+
+        loaderTitleView = new TextView(this);
+        loaderTitleView.setTextColor(0xFFF2FBF9);
+        loaderTitleView.setTextSize(17f);
+        loaderTitleView.setGravity(Gravity.CENTER);
+        loaderTitleView.setMaxLines(2);
+        loaderTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ltLp = new LinearLayout.LayoutParams(dp(640), ViewGroup.LayoutParams.WRAP_CONTENT);
+        ltLp.topMargin = dp(18);
+        videoLoaderOverlay.addView(loaderTitleView, ltLp);
+        root.addView(videoLoaderOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Subtle HUD banner during playback
         hudBanner = new TextView(this);
         hudBanner.setTextColor(0xFFF2FBF9);
-        hudBanner.setTextSize(15f);
+        hudBanner.setTextSize(14.5f);
         hudBanner.setPadding(dp(18), dp(10), dp(18), dp(10));
         hudBanner.setBackground(borderedCard(0xE6071714, 0xFF1B4D42, 14));
         hudBanner.setVisibility(View.GONE);
@@ -143,7 +157,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         hudLp.topMargin = dp(20);
         root.addView(hudBanner, hudLp);
 
-        // Score overlay card
+        // End-of-song Score Card
         scoreCardView = new TextView(this);
         scoreCardView.setTextColor(0xFFF2FBF9);
         scoreCardView.setTextSize(26f);
@@ -151,296 +165,99 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         scoreCardView.setPadding(dp(40), dp(26), dp(40), dp(26));
         scoreCardView.setBackground(borderedCard(0xF20D2621, 0xFFDFEC2B, 22));
         scoreCardView.setVisibility(View.GONE);
-        FrameLayout.LayoutParams scoreLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        root.addView(scoreCardView, scoreLp);
+        root.addView(scoreCardView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
-        // Main Karaoke Hub Overlay (Emerald-Teal & Lime brand identity matching 2.svg)
-        overlayRoot = new LinearLayout(this);
-        overlayRoot.setOrientation(LinearLayout.VERTICAL);
-        overlayRoot.setBackgroundColor(0xF2071714);
-        overlayRoot.setPadding(dp(24), dp(18), dp(24), dp(18));
-
-        // Top Bar
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        // Ultra-minimalist QR Home Screen
+        qrHomeOverlay = new LinearLayout(this);
+        qrHomeOverlay.setOrientation(LinearLayout.VERTICAL);
+        qrHomeOverlay.setGravity(Gravity.CENTER);
+        qrHomeOverlay.setBackgroundColor(0xFF071714);
+        qrHomeOverlay.setPadding(dp(32), dp(24), dp(32), dp(24));
 
         TextView brand = new TextView(this);
         brand.setText("CUraoke");
         brand.setTextColor(0xFFDFEC2B);
-        brand.setTextSize(23f);
+        brand.setTextSize(34f);
         brand.setTypeface(null, android.graphics.Typeface.BOLD);
-        topBar.addView(brand);
+        qrHomeOverlay.addView(brand);
 
-        tabSearchBtn = makeTabButton("Tìm bài", v -> switchTab(TAB_SEARCH));
-        tabFavBtn = makeTabButton("Yêu thích", v -> switchTab(TAB_FAV));
-        tabHistBtn = makeTabButton("Lịch sử", v -> switchTab(TAB_HIST));
-        loginBtn = makeTabButton("", v -> onLoginClicked());
-        updateLoginButton();
-
-        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+        TextView sub = new TextView(this);
+        sub.setText("Quét mã QR bằng điện thoại để chọn bài & điều khiển");
+        sub.setTextColor(0xFF8FB8AE);
+        sub.setTextSize(15f);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tabLp.leftMargin = dp(12);
-        topBar.addView(tabSearchBtn, tabLp);
-        topBar.addView(tabFavBtn, tabLp);
-        topBar.addView(tabHistBtn, tabLp);
+        subLp.topMargin = dp(6);
+        subLp.bottomMargin = dp(24);
+        qrHomeOverlay.addView(sub, subLp);
 
-        View spacer = new View(this);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        topBar.addView(loginBtn, tabLp);
+        // QR Card
+        LinearLayout qrCard = new LinearLayout(this);
+        qrCard.setOrientation(LinearLayout.VERTICAL);
+        qrCard.setGravity(Gravity.CENTER);
+        qrCard.setBackground(borderedCard(0xFF0D2621, 0xFF1B4D42, 24));
+        qrCard.setPadding(dp(24), dp(24), dp(24), dp(20));
 
-        overlayRoot.addView(topBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Main split body
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        bodyLp.topMargin = dp(12);
-        overlayRoot.addView(body, bodyLp);
-
-        // Left column: Search + Chips + Keyboard + Song List
-        LinearLayout leftCol = new LinearLayout(this);
-        leftCol.setOrientation(LinearLayout.VERTICAL);
-        body.addView(leftCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.63f));
-
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchInput = new EditText(this);
-        searchInput.setHint("Nhập tên bài hát karaoke...");
-        searchInput.setHintTextColor(0xFF8FB8AE);
-        searchInput.setTextColor(0xFFF2FBF9);
-        searchInput.setTextSize(15f);
-        searchInput.setSingleLine(true);
-        searchInput.setBackground(borderedCard(0xFF0D2621, 0xFF1B4D42, 12));
-        searchInput.setPadding(dp(14), dp(8), dp(14), dp(8));
-        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(44), 1f));
-
-        Button goSearchBtn = makePrimaryBtn("Tìm", v -> performSearch(searchInput.getText().toString()));
-        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-        goLp.leftMargin = dp(8);
-        searchRow.addView(goSearchBtn, goLp);
-
-        Button toggleKbBtn = makeActionBtn("Bàn phím", 0xFF13352E, v ->
-                keyboardBox.setVisibility(keyboardBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        searchRow.addView(toggleKbBtn, goLp);
-        leftCol.addView(searchRow);
-
-        // Filter chips
-        LinearLayout chipsRow = new LinearLayout(this);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] chips = {"Nhạc trẻ", "Trữ tình", "Tone nữ", "Tone nam", "Remix", "Song ca"};
-        for (String ch : chips) {
-            Button cb = makeActionBtn(ch, 0xFF0D2621, v -> {
-                String base = searchInput.getText().toString().trim();
-                String q = base.isEmpty() ? ("karaoke " + ch.toLowerCase()) : (base + " " + ch.toLowerCase());
-                performSearch(q);
-            });
-            cb.setTextSize(12.5f);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-            clp.rightMargin = dp(8);
-            chipsRow.addView(cb, clp);
-        }
-        LinearLayout.LayoutParams chipsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chipsLp.topMargin = dp(8);
-        leftCol.addView(chipsRow, chipsLp);
-
-        // Compact D-pad Virtual Keyboard (hidden unless toggled or TV typing)
-        keyboardBox = buildVirtualKeyboard();
-        keyboardBox.setVisibility(View.GONE);
-        leftCol.addView(keyboardBox);
-
-        statusText = new TextView(this);
-        statusText.setTextColor(0xFFA0A6B8);
-        statusText.setTextSize(13f);
-        statusText.setPadding(0, dp(6), 0, dp(4));
-        leftCol.addView(statusText);
-
-        ScrollView listScroll = new ScrollView(this);
-        listContainer = new LinearLayout(this);
-        listContainer.setOrientation(LinearLayout.VERTICAL);
-        listScroll.addView(listContainer);
-        leftCol.addView(listScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // Right column: QR + Now Playing + Controls + Queue
-        LinearLayout rightCol = new LinearLayout(this);
-        rightCol.setOrientation(LinearLayout.VERTICAL);
-        rightCol.setBackground(borderedCard(0xFF0D2621, 0xFF1B4D42, 16));
-        rightCol.setPadding(dp(16), dp(16), dp(16), dp(16));
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.35f);
-        rightLp.leftMargin = dp(18);
-        body.addView(rightCol, rightLp);
-
-        // QR Header
-        LinearLayout qrRow = new LinearLayout(this);
-        qrRow.setOrientation(LinearLayout.HORIZONTAL);
-        qrRow.setGravity(Gravity.CENTER_VERTICAL);
         qrImageView = new ImageView(this);
         qrImageView.setBackgroundColor(Color.WHITE);
-        qrImageView.setPadding(dp(2), dp(2), dp(2), dp(2));
-        qrRow.addView(qrImageView, new LinearLayout.LayoutParams(dp(116), dp(116)));
+        qrImageView.setPadding(dp(6), dp(6), dp(6), dp(6));
+        qrCard.addView(qrImageView, new LinearLayout.LayoutParams(dp(210), dp(210)));
 
-        LinearLayout qrInfo = new LinearLayout(this);
-        qrInfo.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams qiLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        qiLp.leftMargin = dp(12);
-        TextView qrTitle = new TextView(this);
-        qrTitle.setText("Quét QR chọn bài bằng điện thoại");
-        qrTitle.setTextColor(Color.WHITE);
-        qrTitle.setTextSize(14f);
-        qrTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         qrUrlView = new TextView(this);
-        qrUrlView.setTextColor(0xFF8C94A8);
-        qrUrlView.setTextSize(11.5f);
-        qrInfo.addView(qrTitle);
-        qrInfo.addView(qrUrlView);
-        qrRow.addView(qrInfo, qiLp);
-        rightCol.addView(qrRow);
+        qrUrlView.setTextColor(0xFF93E2E7);
+        qrUrlView.setTextSize(13.5f);
+        qrUrlView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams urlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        urlLp.topMargin = dp(14);
+        qrCard.addView(qrUrlView, urlLp);
 
-        nowTitleView = new TextView(this);
-        nowTitleView.setText("Chưa có bài đang phát");
-        nowTitleView.setTextColor(0xFF93E2E7);
-        nowTitleView.setTextSize(13.5f);
-        nowTitleView.setMaxLines(2);
-        nowTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        nowTitleView.setPadding(0, dp(10), 0, dp(8));
-        rightCol.addView(nowTitleView);
+        qrHomeOverlay.addView(qrCard);
 
-        // Quick playback & Tone controls
-        LinearLayout ctlRow = new LinearLayout(this);
-        ctlRow.setOrientation(LinearLayout.HORIZONTAL);
-        ctlRow.setGravity(Gravity.CENTER_VERTICAL);
-        Button pauseB = makeActionBtn("Dừng", 0xFF13352E, v -> togglePause());
-        Button nextB = makeActionBtn("Qua bài", 0xFF13352E, v -> playNext());
-        Button toneDownB = makeActionBtn("T−", 0xFF13352E, v -> setTone(toneSemitones - 0.5f));
-        Button toneUpB = makeActionBtn("T+", 0xFF13352E, v -> setTone(toneSemitones + 0.5f));
-        scoringBtn = makeActionBtn("Điểm", 0xFF066551, v -> setScoring(!scoringEnabled));
+        queueStatusView = new TextView(this);
+        queueStatusView.setTextColor(0xFF8FB8AE);
+        queueStatusView.setTextSize(13.5f);
+        queueStatusView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams qsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qsLp.topMargin = dp(18);
+        qrHomeOverlay.addView(queueStatusView, qsLp);
 
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-        cLp.rightMargin = dp(6);
-        ctlRow.addView(pauseB, cLp);
-        ctlRow.addView(nextB, cLp);
-        ctlRow.addView(toneDownB, cLp);
-        ctlRow.addView(toneUpB, cLp);
-        ctlRow.addView(scoringBtn, cLp);
-        rightCol.addView(ctlRow);
+        // YouTube Login Button (hidden automatically once logged in)
+        loginBtn = new Button(this);
+        loginBtn.setText("Đăng nhập YouTube");
+        loginBtn.setAllCaps(false);
+        loginBtn.setTextColor(0xFFF2FBF9);
+        loginBtn.setTextSize(14f);
+        loginBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        loginBtn.setBackground(focusableBg(0xFF066551, 20));
+        loginBtn.setFocusable(true);
+        loginBtn.setOnClickListener(v ->
+                startActivityForResult(new Intent(this, YouTubeLoginActivity.class), REQ_YT_LOGIN));
+        LinearLayout.LayoutParams lgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lgLp.topMargin = dp(16);
+        qrHomeOverlay.addView(loginBtn, lgLp);
 
-        toneLabelView = new TextView(this);
-        toneLabelView.setText("Tone gốc: 0 · Nhấn OK khi hát để tạm dừng");
-        toneLabelView.setTextColor(0xFF8C94A8);
-        toneLabelView.setTextSize(11.5f);
-        toneLabelView.setPadding(0, dp(6), 0, dp(8));
-        rightCol.addView(toneLabelView);
-
-        TextView qHead = new TextView(this);
-        qHead.setText("DANH SÁCH CHỜ");
-        qHead.setTextColor(0xFFB5BCCE);
-        qHead.setTextSize(12.5f);
-        qHead.setTypeface(null, android.graphics.Typeface.BOLD);
-        rightCol.addView(qHead);
-
-        ScrollView qScroll = new ScrollView(this);
-        queueContainer = new LinearLayout(this);
-        queueContainer.setOrientation(LinearLayout.VERTICAL);
-        qScroll.addView(queueContainer);
-        rightCol.addView(qScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        root.addView(overlayRoot, new FrameLayout.LayoutParams(
+        root.addView(qrHomeOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
-        highlightTabs();
     }
 
-    private LinearLayout buildVirtualKeyboard() {
-        LinearLayout kb = new LinearLayout(this);
-        kb.setOrientation(LinearLayout.VERTICAL);
-        kb.setBackground(roundBg(0xFF141824, 10));
-        kb.setPadding(dp(6), dp(6), dp(6), dp(6));
-        String[] rows = {
-                "1 2 3 4 5 6 7 8 9 0",
-                "Q W E R T Y U I O P",
-                "A S D F G H J K L",
-                "Z X C V B N M SPACE ⌫ TÌM"
-        };
-        for (String r : rows) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (String key : r.split(" ")) {
-                Button b = makeActionBtn(key.equals("SPACE") ? "␣" : key, 0xFF23293B, v -> {
-                    String cur = searchInput.getText().toString();
-                    if ("⌫".equals(key)) {
-                        if (!cur.isEmpty()) searchInput.setText(cur.substring(0, cur.length() - 1));
-                    } else if ("SPACE".equals(key)) {
-                        searchInput.setText(cur + " ");
-                    } else if ("TÌM".equals(key)) {
-                        keyboardBox.setVisibility(View.GONE);
-                        performSearch(cur);
-                    } else {
-                        searchInput.setText(cur + key.toLowerCase());
-                    }
-                    searchInput.setSelection(searchInput.getText().length());
-                });
-                b.setTextSize(12f);
-                b.setPadding(dp(6), 0, dp(6), 0);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        0, dp(32), key.length() > 1 ? 1.8f : 1f);
-                lp.setMargins(dp(2), dp(2), dp(2), dp(2));
-                row.addView(b, lp);
-            }
-            kb.addView(row);
-        }
-        return kb;
-    }
-
-    private Button makeTabButton(String text, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(13.5f);
-        b.setPadding(dp(14), dp(6), dp(14), dp(6));
-        b.setBackground(focusableBg(0xFF1F2536, 18));
-        b.setOnClickListener(click);
-        b.setFocusable(true);
-        return b;
-    }
-
-    private Button makeActionBtn(String text, int bgColor, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(13f);
-        b.setMinWidth(0);
-        b.setMinHeight(0);
-        b.setPadding(dp(12), dp(4), dp(12), dp(4));
-        b.setBackground(focusableBg(bgColor, 10));
-        b.setOnClickListener(click);
-        b.setFocusable(true);
-        return b;
-    }
-
-    private Button makePrimaryBtn(String text, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(0xFF071714);
-        b.setTypeface(null, android.graphics.Typeface.BOLD);
-        b.setTextSize(13f);
-        b.setMinWidth(0);
-        b.setMinHeight(0);
-        b.setPadding(dp(14), dp(4), dp(14), dp(4));
-        b.setBackground(focusableBg(0xFFDFEC2B, 10));
-        b.setOnClickListener(click);
-        b.setFocusable(true);
-        return b;
+    private StateListDrawable focusableBg(int normalColor, int radiusDp) {
+        GradientDrawable focused = new GradientDrawable();
+        focused.setColor(normalColor);
+        focused.setCornerRadius(dp(radiusDp));
+        focused.setStroke(dp(2), Color.WHITE);
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(normalColor);
+        normal.setCornerRadius(dp(radiusDp));
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_focused}, focused);
+        sld.addState(new int[]{}, normal);
+        return sld;
     }
 
     private GradientDrawable borderedCard(int fillColor, int strokeColor, int radiusDp) {
@@ -451,278 +268,45 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         return gd;
     }
 
-    private StateListDrawable focusableBg(int normalColor, int radiusDp) {
-        GradientDrawable focused = new GradientDrawable();
-        focused.setColor(normalColor);
-        focused.setCornerRadius(dp(radiusDp));
-        focused.setStroke(dp(2), Color.WHITE);
-
-        GradientDrawable normal = roundBg(normalColor, radiusDp);
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_focused}, focused);
-        sld.addState(new int[]{}, normal);
-        return sld;
-    }
-
-    private GradientDrawable roundBg(int color, int radiusDp) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(color);
-        gd.setCornerRadius(dp(radiusDp));
-        return gd;
-    }
-
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    private void switchTab(int tab) {
-        activeTab = tab;
-        highlightTabs();
-        if (tab == TAB_SEARCH) {
-            renderSongList(currentResults);
-        } else {
-            loadLibraryTab(tab == TAB_FAV);
-        }
-    }
-
-    private void highlightTabs() {
-        tabSearchBtn.setBackground(focusableBg(activeTab == TAB_SEARCH ? 0xFF066551 : 0xFF0D2621, 18));
-        tabFavBtn.setBackground(focusableBg(activeTab == TAB_FAV ? 0xFF066551 : 0xFF0D2621, 18));
-        tabHistBtn.setBackground(focusableBg(activeTab == TAB_HIST ? 0xFF066551 : 0xFF0D2621, 18));
-    }
-
-    private void onLoginClicked() {
-        if (YouTubeClient.isLoggedIn(this)) {
-            YouTubeClient.logout(this);
-            updateLoginButton();
-            Toast.makeText(this, "Đã đăng xuất tài khoản YouTube", Toast.LENGTH_SHORT).show();
-        } else {
-            startActivityForResult(new Intent(this, YouTubeLoginActivity.class), REQ_YT_LOGIN);
-        }
-    }
-
     private void updateLoginButton() {
         boolean logged = YouTubeClient.isLoggedIn(this);
-        loginBtn.setText(logged ? "YouTube: Đã đăng nhập ✓" : "Đăng nhập YouTube");
-        loginBtn.setBackground(focusableBg(logged ? 0xFF066551 : 0xFF13352E, 18));
+        loginBtn.setVisibility(logged ? View.GONE : View.VISIBLE);
+        if (!logged) loginBtn.requestFocus();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         updateLoginButton();
+        applyFullscreen();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_YT_LOGIN) {
-            updateLoginButton();
-            if (activeTab != TAB_SEARCH) loadLibraryTab(activeTab == TAB_FAV);
-        }
-    }
-
-    private void runDefaultSearch() {
-        performSearch("karaoke nhạc trẻ hit");
-    }
-
-    private void performSearch(final String rawQuery) {
-        final String q = rawQuery == null ? "" : rawQuery.trim();
-        if (q.isEmpty()) return;
-        final String finalQ = q.toLowerCase().contains("karaoke") ? q : (q + " karaoke");
-        lastSearchQuery = finalQ;
-        searchNextToken = "";
-        activeTab = TAB_SEARCH;
-        highlightTabs();
-        statusText.setText("Đang tìm: " + finalQ + "...");
-        new Thread(() -> {
-            YouTubeClient.SearchPage page = YouTubeClient.searchPage(finalQ, null);
-            main.post(() -> {
-                currentResults.clear();
-                currentResults.addAll(page.songs);
-                searchNextToken = page.nextToken;
-                statusText.setText(page.songs.isEmpty() ? "Không tìm thấy kết quả" : ("Tìm thấy " + page.songs.size() + " bài"));
-                if (activeTab == TAB_SEARCH) renderSongList(currentResults);
-            });
-        }, "curaoke-search").start();
-    }
-
-    private void loadMoreSearchResults() {
-        if (searchNextToken == null || searchNextToken.isEmpty()) return;
-        final String tok = searchNextToken;
-        searchNextToken = "";
-        statusText.setText("Đang tải thêm kết quả...");
-        new Thread(() -> {
-            YouTubeClient.SearchPage page = YouTubeClient.searchPage(lastSearchQuery, tok);
-            main.post(() -> {
-                currentResults.addAll(page.songs);
-                searchNextToken = page.nextToken;
-                statusText.setText("Đang hiển thị " + currentResults.size() + " bài");
-                if (activeTab == TAB_SEARCH) renderSongList(currentResults);
-            });
-        }, "curaoke-more").start();
-    }
-
-    private void loadLibraryTab(final boolean fav) {
-        statusText.setText(fav ? "Đang tải Yêu thích..." : "Đang tải Lịch sử...");
-        new Thread(() -> {
-            List<YouTubeClient.Song> list = YouTubeClient.getMergedLibrary(this, fav);
-            main.post(() -> {
-                statusText.setText(list.isEmpty()
-                        ? (fav ? "Chưa có bài hát yêu thích" : "Chưa có lịch sử hát")
-                        : (list.size() + " bài"));
-                renderSongList(list);
-            });
-        }, "curaoke-lib").start();
-    }
-
-    private void renderSongList(List<YouTubeClient.Song> list) {
-        listContainer.removeAllViews();
-        for (YouTubeClient.Song s : list) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(8), dp(10), dp(8));
-            row.setBackground(borderedCard(0xFF0D2621, 0x881B4D42, 12));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(8);
-
-            ImageView thumb = new ImageView(this);
-            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackgroundColor(0xFF27273B);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(88), dp(50));
-            tlp.rightMargin = dp(10);
-            row.addView(thumb, tlp);
-            loadThumbAsync(s.id, thumb);
-
-            LinearLayout info = new LinearLayout(this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            TextView tvT = new TextView(this);
-            tvT.setText(s.title);
-            tvT.setTextColor(0xFFF8FAFC);
-            tvT.setTextSize(14f);
-            tvT.setMaxLines(2);
-            tvT.setEllipsize(TextUtils.TruncateAt.END);
-            TextView tvSub = new TextView(this);
-            String sub = (s.len.isEmpty() ? "" : s.len + " · ") + s.channel;
-            tvSub.setText(sub);
-            tvSub.setTextColor(0xFF94A3B8);
-            tvSub.setTextSize(11.5f);
-            info.addView(tvT);
-            info.addView(tvSub);
-            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            boolean isFav = YouTubeClient.isFavorite(this, s.id);
-            Button favB = makeActionBtn(isFav ? "Đã lưu" : "Lưu", isFav ? 0xFF066551 : 0xFF13352E, null);
-            favB.setOnClickListener(v -> {
-                boolean nowFav = YouTubeClient.toggleFavorite(this, s);
-                favB.setText(nowFav ? "Đã lưu" : "Lưu");
-                favB.setBackground(focusableBg(nowFav ? 0xFF066551 : 0xFF13352E, 10));
-            });
-
-            Button addB = makeActionBtn("+ Chờ", 0xFF13352E, v -> {
-                addSong(s);
-                Toast.makeText(this, "Đã thêm vào hàng chờ", Toast.LENGTH_SHORT).show();
-            });
-            Button playB = makePrimaryBtn("Hát ngay", v -> playSongNow(s));
-
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-            blp.leftMargin = dp(8);
-            row.addView(favB, blp);
-            row.addView(addB, blp);
-            row.addView(playB, blp);
-            listContainer.addView(row, rlp);
-        }
-        if (activeTab == TAB_SEARCH && searchNextToken != null && !searchNextToken.isEmpty()) {
-            Button moreBtn = makeActionBtn("Tải thêm kết quả", 0xFF066551, v -> loadMoreSearchResults());
-            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-            mlp.topMargin = dp(4);
-            mlp.bottomMargin = dp(10);
-            listContainer.addView(moreBtn, mlp);
-        }
-    }
-
-    private void loadThumbAsync(final String videoId, final ImageView target) {
-        if (videoId == null || videoId.isEmpty()) return;
-        Bitmap cached = thumbCache.get(videoId);
-        if (cached != null && !cached.isRecycled()) {
-            target.setImageBitmap(cached);
-            return;
-        }
-        target.setTag(videoId);
-        new Thread(() -> {
-            try {
-                java.net.URL u = new java.net.URL("https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg");
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(5000);
-                if (conn.getResponseCode() == 200) {
-                    BitmapFactory.Options opts = new BitmapFactory.Options();
-                    opts.inSampleSize = 2;
-                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
-                    Bitmap bmp = BitmapFactory.decodeStream(conn.getInputStream(), null, opts);
-                    conn.disconnect();
-                    if (bmp != null) {
-                        thumbCache.put(videoId, bmp);
-                        main.post(() -> {
-                            if (videoId.equals(target.getTag())) {
-                                target.setImageBitmap(bmp);
-                            }
-                        });
-                        return;
-                    }
-                }
-                conn.disconnect();
-            } catch (Throwable ignored) {
-            }
-        }, "curaoke-thumb").start();
+        if (requestCode == REQ_YT_LOGIN) updateLoginButton();
     }
 
     private void refreshQrUi() {
         String url = server.getQrUrl();
         qrUrlView.setText(url);
-        Bitmap bmp = QrGenerator.encode(url, dp(160));
+        Bitmap bmp = QrGenerator.encode(url, dp(260));
         if (bmp != null) qrImageView.setImageBitmap(bmp);
     }
 
     private void refreshQueueUi() {
         main.post(() -> {
-            nowTitleView.setText(currentSong != null ? ("Đang phát: " + currentSong.title) : "Chưa có bài đang phát");
-            queueContainer.removeAllViews();
-            List<YouTubeClient.Song> snap;
+            int cnt;
             synchronized (queue) {
-                snap = new ArrayList<>(queue);
+                cnt = queue.size();
             }
-            if (snap.isEmpty()) {
-                TextView empty = new TextView(this);
-                empty.setText("Trống — chọn bài hoặc quét QR");
-                empty.setTextColor(0xFF70778A);
-                empty.setTextSize(12.5f);
-                empty.setPadding(0, dp(10), 0, 0);
-                queueContainer.addView(empty);
-                return;
-            }
-            for (int i = 0; i < snap.size(); i++) {
-                final YouTubeClient.Song s = snap.get(i);
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, dp(6), 0, dp(6));
-                TextView tv = new TextView(this);
-                tv.setText((i + 1) + ". " + s.title);
-                tv.setTextColor(Color.WHITE);
-                tv.setTextSize(12.5f);
-                tv.setMaxLines(1);
-                tv.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                Button delB = makeActionBtn("✕", 0xFF282E42, v -> removeQueued(s.key));
-                delB.setTextSize(11f);
-                row.addView(delB, new LinearLayout.LayoutParams(dp(30), dp(28)));
-                queueContainer.addView(row);
-            }
+            queueStatusView.setText(cnt > 0
+                    ? ("Đang có " + cnt + " bài trong hàng chờ")
+                    : "Sẵn sàng — chọn bài trên điện thoại để bắt đầu");
         });
     }
 
@@ -731,8 +315,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         currentSong = song;
         YouTubeClient.recordHistory(this, song);
         main.post(() -> {
-            overlayRoot.setVisibility(View.GONE);
-            showHud("Đang tải: " + song.title, 3000);
+            qrHomeOverlay.setVisibility(View.GONE);
+            loaderTitleView.setText(song.title);
+            videoLoaderOverlay.setVisibility(View.VISIBLE);
             refreshQueueUi();
         });
         new Thread(() -> {
@@ -754,7 +339,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         wv.setFocusable(false);
         wv.setInitialScale(100);
         wv.setLayerType(View.LAYER_TYPE_NONE, null);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         }
         WebSettings ws = wv.getSettings();
@@ -785,7 +370,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 Uri uri = request != null ? request.getUrl() : null;
                 if (uri != null && isBlockedAdUrl(uri)) {
                     return new WebResourceResponse("text/plain", "utf-8", 204, "No Content",
-                            null, new java.io.ByteArrayInputStream(new byte[0]));
+                            null, new ByteArrayInputStream(new byte[0]));
                 }
                 return super.shouldInterceptRequest(view, request);
             }
@@ -812,7 +397,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private static boolean isBlockedAdUrl(Uri uri) {
         String host = uri.getHost();
         if (host == null) return false;
-        String h = host.toLowerCase(java.util.Locale.US);
+        String h = host.toLowerCase(Locale.US);
         if (h.contains("doubleclick.net") || h.contains("googlesyndication.com")
                 || h.contains("googleadservices.com") || h.contains("adservice.google.")) {
             return true;
@@ -860,9 +445,10 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "if(tx.indexOf('TIẾNG')>=0||tx.indexOf('MUTE')>=0){bs[i].click();}}"
                 + "v.muted=false;v.volume=1.0;}"
                 + "if(v.paused&&!v.__cuUserPaused){v.play().catch(function(){});}"
-                + "if(v.readyState>=2&&!v.muted&&v.videoWidth>0){CUraokeBridge.onVideoReady();}"
+                + "if(v.readyState>=2&&!v.muted&&!v.paused&&v.currentTime>0.1&&v.videoWidth>0&&document.getElementById('cu-fs-css')){"
+                + "CUraokeBridge.onVideoReady();}"
                 + "CUraokeBridge.onTime(Math.floor((v.currentTime||0)*1000),Math.floor((v.duration||0)*1000),!!v.paused);"
-                + "},500);}"
+                + "},400);}"
                 + "}catch(e){}})();";
         wv.evaluateJavascript(js, null);
     }
@@ -879,10 +465,16 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + videoId);
         main.postDelayed(() -> {
             if (usingWebPlayer && fallbackWebView != null && fallbackWebView.getAlpha() < 1f) {
-                fallbackWebView.setAlpha(1f);
+                revealWebPlayer();
             }
-        }, 4000L);
-        showHud("Đang tải HD: " + (currentSong != null ? currentSong.title : ""), 3500);
+        }, 6000L);
+    }
+
+    private void revealWebPlayer() {
+        if (!usingWebPlayer || fallbackWebView == null) return;
+        videoLoaderOverlay.setVisibility(View.GONE);
+        fallbackWebView.setAlpha(1f);
+        showHud("♪ " + (currentSong != null ? currentSong.title : ""), 3500);
     }
 
     private final class WebBridge {
@@ -890,8 +482,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         public void onVideoReady() {
             main.post(() -> {
                 if (usingWebPlayer && fallbackWebView != null && fallbackWebView.getAlpha() < 1f) {
-                    fallbackWebView.setAlpha(1f);
-                    showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 3500);
+                    revealWebPlayer();
                 }
             });
         }
@@ -906,15 +497,6 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         @JavascriptInterface
         public void onEnded() {
             main.post(() -> onSongCompleted());
-        }
-
-        @JavascriptInterface
-        public void onEmbedError() {
-            main.post(() -> {
-                if (usingWebPlayer && currentSong != null && fallbackWebView != null) {
-                    fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + currentSong.id);
-                }
-            });
         }
     }
 
@@ -934,7 +516,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 playerPrepared = true;
                 applyToneToPlayer();
                 mp.start();
-                showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
+                videoLoaderOverlay.setVisibility(View.GONE);
+                showHud("♪ " + (currentSong != null ? currentSong.title : ""), 3500);
             });
             mediaPlayer.setOnCompletionListener(mp -> onSongCompleted());
             mediaPlayer.setOnErrorListener((mp, what, extra) -> {
@@ -947,7 +530,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             });
             mediaPlayer.prepareAsync();
         } catch (Throwable e) {
-            Toast.makeText(this, "Không phát được video", Toast.LENGTH_SHORT).show();
+            if (currentSong != null) startWebPlayer(currentSong.id);
         }
     }
 
@@ -992,14 +575,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private void releaseMediaPlayerOnly() {
         playerPrepared = false;
         if (mediaPlayer != null) {
-            try {
-                mediaPlayer.stop();
-            } catch (Throwable ignored) {
-            }
-            try {
-                mediaPlayer.release();
-            } catch (Throwable ignored) {
-            }
+            try { mediaPlayer.stop(); } catch (Throwable ignored) { }
+            try { mediaPlayer.release(); } catch (Throwable ignored) { }
             mediaPlayer = null;
         }
     }
@@ -1139,7 +716,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             main.post(() -> {
                 releasePlayer();
                 currentSong = null;
-                overlayRoot.setVisibility(View.VISIBLE);
+                videoLoaderOverlay.setVisibility(View.GONE);
+                qrHomeOverlay.setVisibility(View.VISIBLE);
+                updateLoginButton();
                 refreshQueueUi();
             });
         }
@@ -1166,7 +745,6 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         main.post(() -> {
             applyToneToPlayer();
             String label = (toneSemitones > 0 ? "+" : "") + toneSemitones;
-            toneLabelView.setText("Tone hiện tại: " + label + " nửa cung");
             showHud("Tone: " + label, 2500);
         });
     }
@@ -1174,7 +752,6 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     @Override
     public void setScoring(boolean on) {
         scoringEnabled = on;
-        main.post(() -> scoringBtn.setBackground(focusableBg(on ? 0xFF066551 : 0xFF13352E, 10)));
     }
 
     @Override
@@ -1214,10 +791,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     public boolean dispatchKeyEvent(KeyEvent event) {
         int kc = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-            boolean overlayOpen = overlayRoot.getVisibility() == View.VISIBLE;
             if (kc == KeyEvent.KEYCODE_BACK) {
-                if (overlayOpen && currentSong != null) {
-                    overlayRoot.setVisibility(View.GONE);
+                if (currentSong != null) {
+                    playNext();
                     return true;
                 }
                 long now = System.currentTimeMillis();
@@ -1229,17 +805,10 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 Toast.makeText(this, "Nhấn Back lần nữa để thoát CUraoke", Toast.LENGTH_SHORT).show();
                 return true;
             }
-            if (!overlayOpen) {
-                if (kc == KeyEvent.KEYCODE_DPAD_CENTER || kc == KeyEvent.KEYCODE_ENTER
-                        || kc == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-                    togglePause();
-                    return true;
-                }
-                if (kc == KeyEvent.KEYCODE_DPAD_LEFT || kc == KeyEvent.KEYCODE_DPAD_UP
-                        || kc == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    overlayRoot.setVisibility(View.VISIBLE);
-                    return true;
-                }
+            if (currentSong != null && (kc == KeyEvent.KEYCODE_DPAD_CENTER
+                    || kc == KeyEvent.KEYCODE_ENTER || kc == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+                togglePause();
+                return true;
             }
         }
         return super.dispatchKeyEvent(event);
