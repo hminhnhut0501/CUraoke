@@ -804,7 +804,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "if(navigator.mediaCapabilities&&navigator.mediaCapabilities.decodingInfo){"
                 + "var d=navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);"
                 + "navigator.mediaCapabilities.decodingInfo=function(cfg){var v=cfg&&cfg.video;"
-                + "if(v&&((v.contentType&&/av01|av1|vp09|vp9|vp8/i.test(v.contentType))||(v.height&&v.height>1080))){"
+                + "if(v&&((v.contentType&&/av01|av1|vp09|vp9|vp8/i.test(v.contentType))||(v.height&&v.height>1080)||(v.height&&v.height<720))){"
                 + "return Promise.resolve({supported:false,smooth:false,powerEfficient:false});}return d(cfg);};}"
                 + "}"
                 + "if(document.head){var vm=document.querySelector('meta[name=\"viewport\"]');"
@@ -812,17 +812,17 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "vm.content='width=1280,initial-scale=1.0,maximum-scale=1.0,user-scalable=no';}"
                 + "if(!document.getElementById('cu-fs-css')&&document.head){"
                 + "var s=document.createElement('style');s.id='cu-fs-css';"
-                + "s.textContent='html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}"
+                + "s.textContent='html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:1280px!important;height:720px!important;}"
                 + "#player-container-id,#movie_player,.html5-video-player,.html5-video-container,video{"
-                + "position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
-                + "max-width:100vw!important;max-height:100vh!important;object-fit:contain!important;background:#000!important;}"
+                + "position:fixed!important;left:0!important;top:0!important;width:1280px!important;height:720px!important;"
+                + "max-width:1280px!important;max-height:720px!important;object-fit:contain!important;background:#000!important;}"
                 + ".ytp-chrome-top,.ytp-chrome-bottom,.ytp-watermark,.ytp-pause-overlay,.ytp-unmute,"
                 + "ytm-watch-metadata,ytm-item-section-renderer,ytm-comments-entry-point-header-renderer,"
                 + "ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer{display:none!important;}';"
                 + "document.head.appendChild(s);}"
                 + "if(!window.__cuHook){window.__cuHook=true;"
-                + "setInterval(function(){var err=document.querySelector('.ytp-error');"
-                + "if(err&&location.pathname.indexOf('/embed/')===0&&!window.__cuErr){window.__cuErr=true;CUraokeBridge.onEmbedError();return;}"
+                + "setInterval(function(){var mp=document.getElementById('movie_player');"
+                + "if(mp&&mp.setPlaybackQualityRange&&!window.__cuQ){try{mp.setPlaybackQualityRange('hd720','hd1080');mp.setPlaybackQuality&&mp.setPlaybackQuality('hd1080');window.__cuQ=true;}catch(e){}}"
                 + "var v=document.querySelector('video');if(!v)return;"
                 + "if(!v.__cuBound){v.__cuBound=true;v.addEventListener('ended',function(){CUraokeBridge.onEnded();});}"
                 + "if(v.muted){"
@@ -831,8 +831,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "if(tx.indexOf('TIẾNG')>=0||tx.indexOf('MUTE')>=0){bs[i].click();}}"
                 + "v.muted=false;v.volume=1.0;}"
                 + "if(v.paused&&!v.__cuUserPaused){v.play().catch(function(){});}"
+                + "if(v.readyState>=2&&!v.muted&&v.videoWidth>0){CUraokeBridge.onVideoReady();}"
                 + "CUraokeBridge.onTime(Math.floor((v.currentTime||0)*1000),Math.floor((v.duration||0)*1000),!!v.paused);"
-                + "},700);}"
+                + "},500);}"
                 + "}catch(e){}})();";
         wv.evaluateJavascript(js, null);
     }
@@ -844,12 +845,28 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         webDurMs = 0;
         webPaused = false;
         surfaceView.setVisibility(View.GONE);
+        fallbackWebView.setAlpha(0f);
         fallbackWebView.setVisibility(View.VISIBLE);
         fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + videoId);
-        showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
+        main.postDelayed(() -> {
+            if (usingWebPlayer && fallbackWebView != null && fallbackWebView.getAlpha() < 1f) {
+                fallbackWebView.setAlpha(1f);
+            }
+        }, 4000L);
+        showHud("Đang tải HD: " + (currentSong != null ? currentSong.title : ""), 3500);
     }
 
     private final class WebBridge {
+        @JavascriptInterface
+        public void onVideoReady() {
+            main.post(() -> {
+                if (usingWebPlayer && fallbackWebView != null && fallbackWebView.getAlpha() < 1f) {
+                    fallbackWebView.setAlpha(1f);
+                    showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 3500);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void onTime(int pos, int dur, boolean paused) {
             webPosMs = pos;
