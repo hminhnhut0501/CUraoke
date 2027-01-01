@@ -282,6 +282,8 @@ public final class KaraokeServer {
         String status = code == 200 ? "OK" : (code == 403 ? "Forbidden" : "Not Found");
         String hdr = "HTTP/1.1 " + code + " " + status + "\r\n"
                 + "Content-Type: " + ctype + "\r\n"
+                + "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+                + "Pragma: no-cache\r\n"
                 + "Content-Length: " + body.length + "\r\n"
                 + "Connection: close\r\n\r\n";
         out.write(hdr.getBytes(StandardCharsets.US_ASCII));
