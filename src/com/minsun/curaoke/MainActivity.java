@@ -839,12 +839,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         webPaused = false;
         surfaceView.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
-        java.util.Map<String, String> hdrs = new java.util.HashMap<>();
-        hdrs.put("Referer", "https://www.youtube.com/");
-        fallbackWebView.loadUrl(
-                "https://www.youtube.com/embed/" + videoId
-                        + "?autoplay=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1",
-                hdrs);
+        fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + videoId);
         showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
     }
 
