@@ -728,9 +728,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         ws.setDomStorageEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setUserAgentString(
-                "Mozilla/5.0 (Linux armeabi-v7a; Android 14) Cobalt/25.lts.30.1030633-gold "
-                        + "(unlike Gecko) Starboard/16, Google_ATV_sabrina_2020/UTTC.250917.004 "
-                        + "(Google, Chromecast, Wireless)");
+                "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
         wv.addJavascriptInterface(new WebBridge(), "CUraokeBridge");
@@ -779,19 +778,25 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
     private void injectWebPlayerHooks(WebView wv) {
         if (wv == null) return;
-        String js = "(function(){if(window.__cuHook)return;window.__cuHook=true;"
-                + "if(window.MediaSource&&MediaSource.isTypeSupported){"
+        String js = "(function(){try{"
+                + "if(window.MediaSource&&MediaSource.isTypeSupported&&!window.__cuMs){window.__cuMs=true;"
                 + "var o=MediaSource.isTypeSupported.bind(MediaSource);"
                 + "MediaSource.isTypeSupported=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return false;return o(t);};}"
-                + "var s=document.createElement('style');s.textContent='html,body,video{background:#000!important;}';document.head&&document.head.appendChild(s);"
-                + "setInterval(function(){var v=document.querySelector('video');if(!v){"
-                + "var tile=document.querySelector('ytlr-tile-renderer[focused],ytlr-tile-renderer');"
-                + "if(tile&&!window.__cuProf){window.__cuProf=true;tile.click();setTimeout(function(){window.__cuProf=false;},1500);}"
-                + "return;}"
+                + "if(!document.getElementById('cu-fs-css')&&document.head){"
+                + "var s=document.createElement('style');s.id='cu-fs-css';"
+                + "s.textContent='html,body{background:#000!important;overflow:hidden!important;}"
+                + "video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
+                + "object-fit:contain!important;z-index:2147483647!important;background:#000!important;}"
+                + ".ytp-chrome-top,.ytp-chrome-bottom,ytm-app>*:not(ytm-watch){display:none!important;}';"
+                + "document.head.appendChild(s);}"
+                + "if(!window.__cuHook){window.__cuHook=true;"
+                + "setInterval(function(){var v=document.querySelector('video');if(!v)return;"
                 + "if(!v.__cuBound){v.__cuBound=true;v.addEventListener('ended',function(){CUraokeBridge.onEnded();});}"
-                + "if(v.paused&&v.readyState>=2&&!v.__cuStarted){v.__cuStarted=true;v.play().catch(function(){});}"
+                + "if(v.muted){v.muted=false;}"
+                + "if(v.paused&&!v.__cuUserPaused){v.play().catch(function(){});}"
                 + "CUraokeBridge.onTime(Math.floor((v.currentTime||0)*1000),Math.floor((v.duration||0)*1000),!!v.paused);"
-                + "},800);})();";
+                + "},700);}"
+                + "}catch(e){}})();";
         wv.evaluateJavascript(js, null);
     }
 
@@ -803,7 +808,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         webPaused = false;
         surfaceView.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
-        fallbackWebView.loadUrl("https://www.youtube.com/tv?v=" + videoId);
+        fallbackWebView.loadUrl("https://m.youtube.com/watch?v=" + videoId);
         showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
     }
 
@@ -1014,7 +1019,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         main.post(() -> {
             if (usingWebPlayer && fallbackWebView != null) {
                 fallbackWebView.evaluateJavascript(
-                        "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();",
+                        "(function(){var v=document.querySelector('video');if(v){if(v.paused){v.__cuUserPaused=false;v.play();}else{v.__cuUserPaused=true;v.pause();}}})();",
                         null);
                 showHud(webPaused ? "▶ TIẾP TỤC" : "⏸ TẠM DỪNG", 2500);
                 return;
