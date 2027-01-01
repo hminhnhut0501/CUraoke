@@ -110,7 +110,7 @@ public final class YouTubeClient {
                 String t = prefs(c).getString(KEY_OAUTH_TOKEN, "");
                 if (!t.isEmpty()) cachedOAuthToken = t;
             }
-            return true;
+            return cachedOAuthToken != null;
         }
         return false;
     }
@@ -254,12 +254,13 @@ public final class YouTubeClient {
     public static List<Song> fetchYouTubeBrowse(String browseId) {
         List<Song> out = new ArrayList<>();
         String ck = getCookie();
-        if (ck == null || extractSapisid(ck) == null) return out;
+        if ((ck == null || extractSapisid(ck) == null) && cachedOAuthToken == null) return out;
         try {
             JSONObject ctx = new JSONObject();
             JSONObject client = new JSONObject();
-            client.put("clientName", "WEB");
-            client.put("clientVersion", "2.20250101.00.00");
+            boolean useTv = cachedOAuthToken != null && (ck == null || extractSapisid(ck) == null);
+            client.put("clientName", useTv ? "TVHTML5" : "WEB");
+            client.put("clientVersion", useTv ? "7.20250101.00.00" : "2.20250101.00.00");
             client.put("hl", "vi");
             client.put("gl", "VN");
             ctx.put("client", client);
@@ -345,20 +346,32 @@ public final class YouTubeClient {
     }
 
     public static void likeVideoAsync(final String videoId) {
-        if (videoId == null || videoId.isEmpty() || getCookie() == null) return;
+        sendLikeAction(videoId, true);
+    }
+
+    public static void unlikeVideoAsync(final String videoId) {
+        sendLikeAction(videoId, false);
+    }
+
+    private static void sendLikeAction(final String videoId, final boolean like) {
+        String ck = getCookie();
+        if (videoId == null || videoId.isEmpty()) return;
+        if ((ck == null || extractSapisid(ck) == null) && cachedOAuthToken == null) return;
         new Thread(() -> {
             try {
+                boolean useTv = cachedOAuthToken != null && (ck == null || extractSapisid(ck) == null);
                 JSONObject ctx = new JSONObject();
                 JSONObject client = new JSONObject();
-                client.put("clientName", "WEB");
-                client.put("clientVersion", "2.20250101.00.00");
+                client.put("clientName", useTv ? "TVHTML5" : "WEB");
+                client.put("clientVersion", useTv ? "7.20250101.00.00" : "2.20250101.00.00");
                 ctx.put("client", client);
                 JSONObject target = new JSONObject();
                 target.put("videoId", videoId);
                 JSONObject body = new JSONObject();
                 body.put("context", ctx);
                 body.put("target", target);
-                postJson("https://www.youtube.com/youtubei/v1/like/like?prettyPrint=false", body.toString(), true, WEB_UA);
+                String ep = like ? "like/like" : "like/removelike";
+                postJson("https://www.youtube.com/youtubei/v1/" + ep + "?prettyPrint=false", body.toString(), true, WEB_UA);
             } catch (Throwable ignored) {
             }
         }, "curaoke-like").start();
@@ -403,6 +416,7 @@ public final class YouTubeClient {
             if (list.get(i).id.equals(song.id)) {
                 list.remove(i);
                 saveLocalList(c, true, list);
+                unlikeVideoAsync(song.id);
                 return false;
             }
         }
@@ -507,10 +521,15 @@ public final class YouTubeClient {
                 if (ck != null && !ck.isEmpty()) {
                     conn.setRequestProperty("Cookie", ck);
                     String auth = buildSapisidAuth(ck);
-                    if (auth != null) conn.setRequestProperty("Authorization", auth);
-                    else if (cachedOAuthToken != null) conn.setRequestProperty("Authorization", "Bearer " + cachedOAuthToken);
+                    if (auth != null) {
+                        conn.setRequestProperty("Authorization", auth);
+                    } else if (cachedOAuthToken != null) {
+                        conn.setRequestProperty("Authorization", "Bearer " + cachedOAuthToken);
+                        conn.setRequestProperty("X-Goog-AuthUser", "0");
+                    }
                 } else if (cachedOAuthToken != null) {
                     conn.setRequestProperty("Authorization", "Bearer " + cachedOAuthToken);
+                    conn.setRequestProperty("X-Goog-AuthUser", "0");
                 }
             }
             try (OutputStream os = conn.getOutputStream()) {

@@ -11,6 +11,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -72,6 +74,21 @@ public class YouTubeLoginActivity extends Activity {
         cm.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request != null && request.getRequestHeaders() != null) {
+                    String auth = request.getRequestHeaders().get("Authorization");
+                    if (auth == null) auth = request.getRequestHeaders().get("authorization");
+                    if (auth != null && auth.startsWith("Bearer ")) {
+                        final String tok = auth.substring(7).trim();
+                        if (!tok.isEmpty()) {
+                            main.post(() -> finishWithLogin(tok));
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
