@@ -28,6 +28,16 @@ import java.util.Map;
  */
 public final class YouTubeClient {
 
+    public static final class SearchPage {
+        public final List<Song> songs;
+        public final String nextToken;
+
+        public SearchPage(List<Song> songs, String nextToken) {
+            this.songs = songs;
+            this.nextToken = nextToken;
+        }
+    }
+
     public static final class Song {
         public final String id;
         public final String title;
@@ -174,8 +184,16 @@ public final class YouTubeClient {
     }
 
     public static List<Song> search(String query) {
+        return searchPage(query, null).songs;
+    }
+
+    public static SearchPage searchPage(String query, String continuation) {
         List<Song> out = new ArrayList<>();
-        if (query == null || query.trim().isEmpty()) return out;
+        String nextTok = "";
+        boolean hasCont = continuation != null && !continuation.trim().isEmpty();
+        if (!hasCont && (query == null || query.trim().isEmpty())) {
+            return new SearchPage(out, "");
+        }
         try {
             JSONObject ctx = new JSONObject();
             JSONObject client = new JSONObject();
@@ -187,7 +205,11 @@ public final class YouTubeClient {
 
             JSONObject body = new JSONObject();
             body.put("context", ctx);
-            body.put("query", query.trim());
+            if (hasCont) {
+                body.put("continuation", continuation.trim());
+            } else {
+                body.put("query", query.trim());
+            }
 
             String resp = postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body.toString(), true, WEB_UA);
             if (resp != null) {
@@ -195,10 +217,38 @@ public final class YouTubeClient {
                 Map<String, Song> map = new LinkedHashMap<>();
                 collectVideoRenderers(root, map, 60);
                 out.addAll(map.values());
+                String found = findContinuationToken(root);
+                if (found != null) nextTok = found;
             }
         } catch (Throwable ignored) {
         }
-        return out;
+        return new SearchPage(out, nextTok);
+    }
+
+    private static String findContinuationToken(Object node) {
+        if (node == null) return null;
+        if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            JSONObject cc = o.optJSONObject("continuationCommand");
+            if (cc != null) {
+                String tok = cc.optString("token", "");
+                if (!tok.isEmpty()) return tok;
+            }
+            JSONArray names = o.names();
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    String res = findContinuationToken(o.opt(names.optString(i)));
+                    if (res != null) return res;
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) {
+                String res = findContinuationToken(arr.opt(i));
+                if (res != null) return res;
+            }
+        }
+        return null;
     }
 
     public static List<Song> fetchYouTubeBrowse(String browseId) {

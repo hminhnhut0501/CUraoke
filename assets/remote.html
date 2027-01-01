@@ -214,7 +214,7 @@ const token=new URLSearchParams(location.search).get('token')||'';
 const $=id=>document.getElementById(id);
 let phone=localStorage.getItem('curaoke_phone');
 if(!phone){phone=Math.random().toString(36).slice(2);localStorage.setItem('curaoke_phone',phone);}
-let curSong=null,lastCurId='',tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='';
+let curSong=null,lastCurId='',tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='',lastQ='',searchNext='';
 
 function svgIcon(name){
   const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -247,9 +247,12 @@ function mkBtn(iconName,label,cls,onClick){
   b.onclick=onClick;
   return b;
 }
-function renderSongList(el,list,isQueue){
-  if(!list||!list.length){el.innerHTML='<div class="empty">Danh sách trống</div>';return;}
-  el.innerHTML='';
+function renderSongList(el,list,isQueue,append){
+  if(!append){
+    if(!list||!list.length){el.innerHTML='<div class="empty">Danh sách trống</div>';return;}
+    el.innerHTML='';
+  }else if(!list||!list.length){return;}
+  const oldMore=el.querySelector('.more-btn');if(oldMore)oldMore.remove();
   list.forEach((s,idx)=>{
     const row=document.createElement('div');row.className='row';
     row.innerHTML=`<div class="thumb"><img src="https://i.ytimg.com/vi/${s.id}/mqdefault.jpg" loading="lazy">${s.len?`<span class="len">${s.len}</span>`:''}</div>
@@ -289,10 +292,32 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
 
 $('searchForm').onsubmit=async e=>{
   e.preventDefault();const q=$('query').value.trim();if(!q)return;
+  lastQ=q;searchNext='';
   $('results').innerHTML='<div class="empty">Đang tìm...</div>';
-  try{const j=await api('/search?q='+encodeURIComponent(q));renderSongList($('results'),j.results,false);}
-  catch(err){$('results').innerHTML='<div class="empty">'+err.message+'</div>';}
+  try{
+    const j=await api('/search?q='+encodeURIComponent(q));
+    searchNext=j.next||'';
+    renderSongList($('results'),j.results,false,false);
+    appendMoreBtn();
+  }catch(err){$('results').innerHTML='<div class="empty">'+err.message+'</div>';}
 };
+function appendMoreBtn(){
+  if(!searchNext)return;
+  const b=document.createElement('button');
+  b.className='pill-btn more-btn';
+  b.style.cssText='width:100%;margin:8px 0 12px;background:var(--primary);color:#fff';
+  b.textContent='Tải thêm kết quả';
+  b.onclick=async()=>{
+    b.disabled=true;b.textContent='Đang tải thêm...';
+    try{
+      const j=await api('/search?q='+encodeURIComponent(lastQ)+'&next='+encodeURIComponent(searchNext));
+      searchNext=j.next||'';
+      renderSongList($('results'),j.results,false,true);
+      appendMoreBtn();
+    }catch(err){b.textContent='Thử lại';b.disabled=false;msg(err.message);}
+  };
+  $('results').append(b);
+}
 
 [['applause','Vỗ tay'],['cheer','Hò reo'],['whistle','Huýt sáo'],['laugh','Cười'],['drum','Trống'],['badum','Ba dum'],['boo','Xịt rồi'],['kiss','Hôn gió'],['horn','Kèn tiệc']].forEach(([t,lb])=>{
   const b=document.createElement('button');b.append(svgIcon('spark'),document.createTextNode(lb));

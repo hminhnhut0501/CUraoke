@@ -92,6 +92,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private TextView qrUrlView;
 
     private int activeTab = TAB_SEARCH;
+    private String lastSearchQuery = "";
+    private String searchNextToken = "";
     private final List<YouTubeClient.Song> currentResults = new ArrayList<>();
     private final List<YouTubeClient.Song> queue = Collections.synchronizedList(new ArrayList<>());
     private YouTubeClient.Song currentSong = null;
@@ -528,18 +530,37 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         final String q = rawQuery == null ? "" : rawQuery.trim();
         if (q.isEmpty()) return;
         final String finalQ = q.toLowerCase().contains("karaoke") ? q : (q + " karaoke");
+        lastSearchQuery = finalQ;
+        searchNextToken = "";
         activeTab = TAB_SEARCH;
         highlightTabs();
         statusText.setText("Đang tìm: " + finalQ + "...");
         new Thread(() -> {
-            List<YouTubeClient.Song> res = YouTubeClient.search(finalQ);
+            YouTubeClient.SearchPage page = YouTubeClient.searchPage(finalQ, null);
             main.post(() -> {
                 currentResults.clear();
-                currentResults.addAll(res);
-                statusText.setText(res.isEmpty() ? "Không tìm thấy kết quả" : ("Tìm thấy " + res.size() + " bài"));
+                currentResults.addAll(page.songs);
+                searchNextToken = page.nextToken;
+                statusText.setText(page.songs.isEmpty() ? "Không tìm thấy kết quả" : ("Tìm thấy " + page.songs.size() + " bài"));
                 if (activeTab == TAB_SEARCH) renderSongList(currentResults);
             });
         }, "curaoke-search").start();
+    }
+
+    private void loadMoreSearchResults() {
+        if (searchNextToken == null || searchNextToken.isEmpty()) return;
+        final String tok = searchNextToken;
+        searchNextToken = "";
+        statusText.setText("Đang tải thêm kết quả...");
+        new Thread(() -> {
+            YouTubeClient.SearchPage page = YouTubeClient.searchPage(lastSearchQuery, tok);
+            main.post(() -> {
+                currentResults.addAll(page.songs);
+                searchNextToken = page.nextToken;
+                statusText.setText("Đang hiển thị " + currentResults.size() + " bài");
+                if (activeTab == TAB_SEARCH) renderSongList(currentResults);
+            });
+        }, "curaoke-more").start();
     }
 
     private void loadLibraryTab(final boolean fav) {
@@ -613,6 +634,14 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             row.addView(addB, blp);
             row.addView(playB, blp);
             listContainer.addView(row, rlp);
+        }
+        if (activeTab == TAB_SEARCH && searchNextToken != null && !searchNextToken.isEmpty()) {
+            Button moreBtn = makeActionBtn("Tải thêm kết quả", 0xFF4338CA, v -> loadMoreSearchResults());
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+            mlp.topMargin = dp(4);
+            mlp.bottomMargin = dp(10);
+            listContainer.addView(moreBtn, mlp);
         }
     }
 

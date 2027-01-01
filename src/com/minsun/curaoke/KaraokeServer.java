@@ -184,11 +184,13 @@ public final class KaraokeServer {
                 sendJson(out, 200, st.toString());
             } else if ("/search".equals(path)) {
                 String q = query.get("q");
-                List<YouTubeClient.Song> res = YouTubeClient.search(q);
+                String next = query.get("next");
+                YouTubeClient.SearchPage page = YouTubeClient.searchPage(q, next);
                 JSONArray arr = new JSONArray();
-                for (YouTubeClient.Song sg : res) arr.put(sg.toJson());
+                for (YouTubeClient.Song sg : page.songs) arr.put(sg.toJson());
                 JSONObject resp = new JSONObject();
                 resp.put("results", arr);
+                resp.put("next", page.nextToken);
                 sendJson(out, 200, resp.toString());
             } else if ("/library".equals(path)) {
                 boolean liked = "liked".equals(query.get("type"));
