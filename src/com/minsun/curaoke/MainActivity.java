@@ -3,9 +3,11 @@ package com.minsun.curaoke;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.util.LruCache;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
 import android.net.Uri;
@@ -50,6 +52,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private static final int TAB_HIST = 2;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final LruCache<String, Bitmap> thumbCache = new LruCache<>(40);
     private KaraokeServer server;
 
     private SurfaceView surfaceView;
@@ -482,6 +485,12 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        updateLoginButton();
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_YT_LOGIN) {
@@ -531,11 +540,19 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
             row.setBackground(borderedCard(0xFF1B1B30, 0x55312E81, 12));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = dp(8);
+
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackgroundColor(0xFF27273B);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(88), dp(50));
+            tlp.rightMargin = dp(10);
+            row.addView(thumb, tlp);
+            loadThumbAsync(s.id, thumb);
 
             LinearLayout info = new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
@@ -576,6 +593,42 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             row.addView(playB, blp);
             listContainer.addView(row, rlp);
         }
+    }
+
+    private void loadThumbAsync(final String videoId, final ImageView target) {
+        if (videoId == null || videoId.isEmpty()) return;
+        Bitmap cached = thumbCache.get(videoId);
+        if (cached != null && !cached.isRecycled()) {
+            target.setImageBitmap(cached);
+            return;
+        }
+        target.setTag(videoId);
+        new Thread(() -> {
+            try {
+                java.net.URL u = new java.net.URL("https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg");
+                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(5000);
+                if (conn.getResponseCode() == 200) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = 2;
+                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                    Bitmap bmp = BitmapFactory.decodeStream(conn.getInputStream(), null, opts);
+                    conn.disconnect();
+                    if (bmp != null) {
+                        thumbCache.put(videoId, bmp);
+                        main.post(() -> {
+                            if (videoId.equals(target.getTag())) {
+                                target.setImageBitmap(bmp);
+                            }
+                        });
+                        return;
+                    }
+                }
+                conn.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }, "curaoke-thumb").start();
     }
 
     private void refreshQrUi() {

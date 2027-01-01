@@ -77,7 +77,9 @@ public final class YouTubeClient {
     private static final String KEY_FAVS = "favorites_json";
     private static final String KEY_HIST = "history_json";
     private static final String KEY_LOGGED_IN = "logged_in";
+    private static final String KEY_OAUTH_TOKEN = "oauth_token";
     private static final String YT_ORIGIN = "https://www.youtube.com";
+    private static volatile String cachedOAuthToken = null;
     private static final String WEB_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -93,12 +95,34 @@ public final class YouTubeClient {
         if (ck != null && (ck.contains("SAPISID=") || ck.contains("__Secure-3PAPISID="))) {
             return true;
         }
-        return c != null && prefs(c).getBoolean(KEY_LOGGED_IN, false);
+        if (c != null && prefs(c).getBoolean(KEY_LOGGED_IN, false)) {
+            if (cachedOAuthToken == null) {
+                String t = prefs(c).getString(KEY_OAUTH_TOKEN, "");
+                if (!t.isEmpty()) cachedOAuthToken = t;
+            }
+            return true;
+        }
+        return false;
     }
 
     public static void markLoggedIn(Context c, boolean loggedIn) {
         if (c == null) return;
         prefs(c).edit().putBoolean(KEY_LOGGED_IN, loggedIn).apply();
+    }
+
+    public static void saveOAuthToken(Context c, String token) {
+        cachedOAuthToken = (token != null && !token.isEmpty()) ? token : null;
+        if (c == null) return;
+        prefs(c).edit()
+                .putBoolean(KEY_LOGGED_IN, true)
+                .putString(KEY_OAUTH_TOKEN, token != null ? token : "")
+                .apply();
+    }
+
+    public static String getOAuthToken(Context c) {
+        if (c == null) return null;
+        String t = prefs(c).getString(KEY_OAUTH_TOKEN, "");
+        return t.isEmpty() ? null : t;
     }
 
     public static void logout(Context c) {
@@ -108,7 +132,9 @@ public final class YouTubeClient {
             cm.flush();
         } catch (Throwable ignored) {
         }
-        if (c != null) prefs(c).edit().putBoolean(KEY_LOGGED_IN, false).apply();
+        if (c != null) {
+            prefs(c).edit().putBoolean(KEY_LOGGED_IN, false).remove(KEY_OAUTH_TOKEN).apply();
+        }
     }
 
     public static String getCookie() {
@@ -167,7 +193,7 @@ public final class YouTubeClient {
             if (resp != null) {
                 JSONObject root = new JSONObject(resp);
                 Map<String, Song> map = new LinkedHashMap<>();
-                collectVideoRenderers(root, map, 35);
+                collectVideoRenderers(root, map, 60);
                 out.addAll(map.values());
             }
         } catch (Throwable ignored) {
@@ -196,7 +222,7 @@ public final class YouTubeClient {
             if (resp != null) {
                 JSONObject root = new JSONObject(resp);
                 Map<String, Song> map = new LinkedHashMap<>();
-                collectVideoRenderers(root, map, 40);
+                collectVideoRenderers(root, map, 60);
                 out.addAll(map.values());
             }
         } catch (Throwable ignored) {
@@ -432,6 +458,9 @@ public final class YouTubeClient {
                     conn.setRequestProperty("Cookie", ck);
                     String auth = buildSapisidAuth(ck);
                     if (auth != null) conn.setRequestProperty("Authorization", auth);
+                    else if (cachedOAuthToken != null) conn.setRequestProperty("Authorization", "Bearer " + cachedOAuthToken);
+                } else if (cachedOAuthToken != null) {
+                    conn.setRequestProperty("Authorization", "Bearer " + cachedOAuthToken);
                 }
             }
             try (OutputStream os = conn.getOutputStream()) {

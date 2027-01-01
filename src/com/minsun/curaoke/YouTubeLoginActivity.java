@@ -138,14 +138,47 @@ public class YouTubeLoginActivity extends Activity {
         if (finished) return;
         String ck = CookieManager.getInstance().getCookie("https://www.youtube.com");
         if (ck != null && (ck.contains("SAPISID=") || ck.contains("__Secure-3PAPISID="))) {
-            finished = true;
-            main.removeCallbacks(pollCookies);
-            CookieManager.getInstance().flush();
-            YouTubeClient.markLoggedIn(this, true);
-            Toast.makeText(this, "Đã kết nối tài khoản YouTube!", Toast.LENGTH_SHORT).show();
-            setResult(RESULT_OK);
-            finish();
+            finishWithLogin(null);
+            return;
         }
+        if (!webMode && webView != null) {
+            webView.evaluateJavascript(
+                    "(function(){try{"
+                            + "var h=(location.hash||'').toLowerCase();"
+                            + "var cfg=window.ytcfg&&window.ytcfg.get?window.ytcfg.get('LOGGED_IN'):false;"
+                            + "var tok='';"
+                            + "for(var i=0;i<localStorage.length;i++){"
+                            + "var k=localStorage.key(i),v=localStorage.getItem(k)||'';"
+                            + "if(v.indexOf('access_token')>=0){try{var p=JSON.parse(v);if(p.access_token)tok=p.access_token;}catch(e){}}"
+                            + "}"
+                            + "if(cfg||tok||(!h.includes('sign_in')&&document.querySelector('ytlr-avatar,img[src*=\"yt3.ggpht\"]'))){"
+                            + "return 'OK:'+tok;}"
+                            + "return 'WAIT';"
+                            + "}catch(e){return 'WAIT';}})();",
+                    res -> {
+                        if (!finished && res != null && res.contains("OK:")) {
+                            String t = res.replace("\"", "");
+                            int idx = t.indexOf("OK:");
+                            String tok = idx >= 0 ? t.substring(idx + 3) : "";
+                            finishWithLogin(tok.isEmpty() ? null : tok);
+                        }
+                    });
+        }
+    }
+
+    private void finishWithLogin(String oauthToken) {
+        if (finished) return;
+        finished = true;
+        main.removeCallbacks(pollCookies);
+        CookieManager.getInstance().flush();
+        if (oauthToken != null && !oauthToken.isEmpty()) {
+            YouTubeClient.saveOAuthToken(this, oauthToken);
+        } else {
+            YouTubeClient.markLoggedIn(this, true);
+        }
+        Toast.makeText(this, "Đã kết nối tài khoản YouTube!", Toast.LENGTH_SHORT).show();
+        setResult(RESULT_OK);
+        finish();
     }
 
     @Override
