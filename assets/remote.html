@@ -1,0 +1,232 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0e11">
+<title>CUraoke Remote</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{color-scheme:dark}
+body{--bg:#0e0e11;--s1:#17171c;--s2:#23232b;--ink:#f4f4f6;--mute:#8d8d98;--line:#ffffff14;--acc:#ff5a36;margin:0 auto;max-width:640px;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:0 0 80px}
+button,input{font:inherit;color:inherit;border:0;background:none;margin:0}
+button{cursor:pointer}
+.top{position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 16px;border-bottom:1px solid var(--line)}
+.now{display:flex;align-items:center;gap:12px}
+.art{position:relative;flex:0 0 112px;height:63px;border-radius:8px;overflow:hidden;background:var(--s2)}
+.art img{width:100%;height:100%;object-fit:cover}
+.dot{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:#30d158;box-shadow:0 0 0 2px var(--bg)}
+.dot.off{background:#ff453a}
+.info{flex:1;min-width:0}
+.t{font-size:15px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sub{font-size:12.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub b{color:var(--acc)}
+.btn-round{width:40px;height:40px;border-radius:50%;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.btn-play{background:var(--ink);color:var(--bg);font-weight:700}
+.seek{margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.seek input{flex:1;accent-color:var(--acc)}
+.msg{font-size:13px;color:var(--acc);text-align:center;min-height:18px;margin-top:4px}
+.tabs{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;display:flex;background:#141419ee;backdrop-filter:blur(12px);border-top:1px solid var(--line);z-index:20}
+.tabs button{flex:1;padding:10px 4px 12px;font-size:11.5px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button[aria-selected=true]{color:var(--acc);font-weight:600}
+.badge{background:var(--acc);color:#fff;border-radius:9px;padding:0 5px;font-size:10px;margin-left:3px}
+.pane[hidden]{display:none}
+.search-box{padding:12px 16px;display:flex;gap:8px;position:sticky;top:114px;background:var(--bg);z-index:5}
+.search-box input{flex:1;height:42px;background:var(--s1);border-radius:10px;padding:0 12px;outline:none}
+.search-box button{height:42px;padding:0 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:0 16px 8px}
+.chips button{flex-shrink:0;padding:6px 12px;border-radius:16px;background:var(--s1);font-size:12.5px;color:#d0d0d8}
+.list{padding:4px 8px}
+.row{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid var(--line)}
+.thumb{position:relative;flex:0 0 96px;height:54px;border-radius:6px;overflow:hidden;background:var(--s2)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.len{position:absolute;right:3px;bottom:3px;background:#000c;padding:0 4px;border-radius:3px;font-size:10px}
+.acts{display:flex;gap:4px;flex-shrink:0}
+.acts button{width:34px;height:34px;border-radius:50%;background:var(--s2);font-size:15px}
+.acts .done{background:var(--acc);color:#fff}
+.card{margin:12px 16px;padding:14px;background:var(--s1);border-radius:14px}
+.card h3{margin:0 0 10px;font-size:13px;color:var(--mute);text-transform:uppercase}
+.ctl-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:46px;height:40px;border-radius:10px;background:var(--s2);font-size:20px}
+.stepper output{min-width:44px;text-align:center;font-size:22px;font-weight:700}
+.cheers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cheers button{height:60px;border-radius:10px;background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;gap:2px}
+.cheers button span{font-size:20px}
+.empty{padding:36px 16px;text-align:center;color:var(--mute)}
+.tag{display:inline-block;padding:0 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:var(--s2);margin-right:4px}
+.tag-nu{background:#ff375f26;color:#ff7a96}.tag-nam{background:#0a84ff26;color:#64a8ff}.tag-ca{background:#30d15826;color:#5ee08a}
+</style></head><body>
+<div class="top" id="top">
+  <div class="now">
+    <div class="art" id="art"><span class="dot" id="conn"></span></div>
+    <div class="info">
+      <div class="t" id="curTitle">Chưa có bài đang phát</div>
+      <div class="sub" id="curSub">Quét QR thành công · <span id="role">Máy chủ</span></div>
+    </div>
+    <button class="btn-round" id="favCurBtn" title="Yêu thích">♡</button>
+    <button class="btn-round btn-play" id="pauseBtn">▶</button>
+    <button class="btn-round" id="nextBtn" title="Qua bài">⏭</button>
+  </div>
+  <div class="seek">
+    <span id="elapsed">0:00</span>
+    <input type="range" id="seekBar" min="0" max="1000" value="0">
+    <span id="remain">--:--</span>
+  </div>
+  <div class="msg" id="message"></div>
+</div>
+
+<div class="pane" id="pane-search">
+  <form class="search-box" id="searchForm">
+    <input id="query" type="search" placeholder="Tìm bài hát karaoke...">
+    <button type="submit">Tìm</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <div class="list" id="results"><div class="empty">Nhập tên bài hát hoặc ca sĩ để tìm trên YouTube</div></div>
+</div>
+
+<div class="pane" id="pane-queue" hidden>
+  <div class="list" id="waiting"><div class="empty">Chưa có bài chờ</div></div>
+</div>
+
+<div class="pane" id="pane-fav" hidden>
+  <div class="list" id="favList"><div class="empty">Đang tải bài hát yêu thích...</div></div>
+</div>
+
+<div class="pane" id="pane-hist" hidden>
+  <div class="list" id="histList"><div class="empty">Đang tải lịch sử hát...</div></div>
+</div>
+
+<div class="pane" id="pane-ctrl" hidden>
+  <div class="card">
+    <h3>Đổi Tone (Nửa cung)</h3>
+    <div class="ctl-row">
+      <div class="stepper">
+        <button id="toneDown">−</button>
+        <output id="toneVal">0</output>
+        <button id="toneUp">+</button>
+      </div>
+      <button class="btn-round" id="toneReset" style="width:auto;padding:0 14px;border-radius:10px;font-size:13px">Về gốc</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Chấm điểm cuối bài</h3>
+    <div class="ctl-row">
+      <span id="scoreText">Đang bật</span>
+      <button class="btn-round" id="scoringBtn" style="width:auto;padding:0 14px;border-radius:10px;font-size:13px">Bật / Tắt</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Hiệu ứng cổ vũ</h3>
+    <div class="cheers" id="cheers"></div>
+  </div>
+</div>
+
+<nav class="tabs">
+  <button data-tab="search" aria-selected="true"><span>🔍</span>Tìm bài</button>
+  <button data-tab="queue"><span>📃</span>Hàng chờ<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="fav"><span>❤️</span>Yêu thích</button>
+  <button data-tab="hist"><span>🕒</span>Lịch sử</button>
+  <button data-tab="ctrl"><span>🎛️</span>Tone & Vui</button>
+</nav>
+
+<script>
+const token=new URLSearchParams(location.search).get('token')||'';
+const $=id=>document.getElementById(id);
+let phone=localStorage.getItem('curaoke_phone');
+if(!phone){phone=Math.random().toString(36).slice(2);localStorage.setItem('curaoke_phone',phone);}
+let curSong=null,tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='';
+
+async function api(path,data){
+  const sep=path.includes('?')?'&':'?';
+  const r=await fetch(path+sep+'token='+encodeURIComponent(token)+'&phone='+encodeURIComponent(phone),
+    data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
+  const j=await r.json();
+  if(!r.ok)throw Error(j.error||'Lỗi kết nối TV');
+  return j;
+}
+function msg(t){$('message').textContent=t||'';if(t)setTimeout(()=>$('message').textContent='',2600);}
+function fmt(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function tagsHtml(title){
+  const t=(title||'').toLowerCase(),a=[];
+  if(/tone\s*n(ữ|ư|u)/.test(t))a.push('<span class="tag tag-nu">Nữ</span>');
+  if(/tone\s*nam/.test(t))a.push('<span class="tag tag-nam">Nam</span>');
+  if(/song\s*ca/.test(t))a.push('<span class="tag tag-ca">Song ca</span>');
+  return a.join('');
+}
+function renderSongList(el,list,isQueue){
+  if(!list||!list.length){el.innerHTML='<div class="empty">Danh sách trống</div>';return;}
+  el.innerHTML='';
+  list.forEach((s,idx)=>{
+    const row=document.createElement('div');row.className='row';
+    row.innerHTML=`<div class="thumb"><img src="https://i.ytimg.com/vi/${s.id}/mqdefault.jpg" loading="lazy">${s.len?`<span class="len">${s.len}</span>`:''}</div>
+      <div class="info"><div class="t">${isQueue?(idx+1)+'. ':''}${s.title}</div><div class="sub">${tagsHtml(s.title)}${s.channel||''}</div></div>`;
+    const acts=document.createElement('div');acts.className='acts';
+    if(isQueue){
+      const b1=document.createElement('button');b1.textContent='▶';b1.title='Phát ngay';b1.onclick=()=>api('/play',{key:s.key}).then(refresh);
+      const b2=document.createElement('button');b2.textContent='⬆';b2.title='Ưu tiên';b2.onclick=()=>api('/priority',{key:s.key}).then(refresh);
+      const b3=document.createElement('button');b3.textContent='✕';b3.title='Xóa';b3.onclick=()=>api('/remove',{key:s.key}).then(refresh);
+      acts.append(b1,b2,b3);
+    }else{
+      const bf=document.createElement('button');bf.textContent='♡';bf.onclick=()=>{api('/favorite',s).then(r=>{bf.textContent=r.fav?'❤️':'♡';msg(r.fav?'Đã thêm Yêu thích':'Đã bỏ Yêu thích');});};
+      const ba=document.createElement('button');ba.textContent='+';ba.onclick=()=>{api('/add',s).then(()=>{ba.textContent='✓';ba.classList.add('done');msg('Đã thêm: '+s.title);refresh();}).catch(e=>msg(e.message));};
+      acts.append(bf,ba);
+    }
+    row.append(acts);el.append(row);
+  });
+}
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='pane-'+b.dataset.tab);
+  if(b.dataset.tab==='fav')api('/library?type=liked').then(j=>renderSongList($('favList'),j.results,false)).catch(e=>msg(e.message));
+  if(b.dataset.tab==='hist')api('/library?type=history').then(j=>renderSongList($('histList'),j.results,false)).catch(e=>msg(e.message));
+});
+
+['karaoke nhạc trẻ','karaoke trữ tình','karaoke remix','karaoke tone nữ','karaoke tone nam','karaoke song ca'].forEach(c=>{
+  const b=document.createElement('button');b.textContent=c.replace('karaoke ','');
+  b.onclick=()=>{$('query').value=c;$('searchForm').dispatchEvent(new Event('submit'));};
+  $('chips').append(b);
+});
+
+$('searchForm').onsubmit=async e=>{
+  e.preventDefault();const q=$('query').value.trim();if(!q)return;
+  $('results').innerHTML='<div class="empty">Đang tìm...</div>';
+  try{const j=await api('/search?q='+encodeURIComponent(q));renderSongList($('results'),j.results,false);}
+  catch(err){$('results').innerHTML='<div class="empty">'+err.message+'</div>';}
+};
+
+[['applause','👏','Vỗ tay'],['cheer','🙌','Hò reo'],['whistle','😙','Huýt sáo'],['drum','🥁','Trống'],['horn','🎉','Kèn tiệc'],['kiss','😘','Hôn gió']].forEach(([t,ic,lb])=>{
+  const b=document.createElement('button');b.innerHTML=`<span>${ic}</span>${lb}`;
+  b.onclick=()=>api('/cheer',{type:t}).catch(e=>msg(e.message));
+  $('cheers').append(b);
+});
+
+$('pauseBtn').onclick=()=>api('/pause',{}).then(refresh).catch(e=>msg(e.message));
+$('nextBtn').onclick=()=>api('/next',{}).then(refresh).catch(e=>msg(e.message));
+$('favCurBtn').onclick=()=>curSong&&api('/favorite',curSong).then(r=>{$('favCurBtn').textContent=r.fav?'❤️':'♡';msg(r.fav?'Đã lưu Yêu thích':'Đã bỏ Yêu thích');});
+$('toneDown').onclick=()=>api('/tone',{tone:Math.max(-6,tone-0.5)}).then(refresh);
+$('toneUp').onclick=()=>api('/tone',{tone:Math.min(6,tone+0.5)}).then(refresh);
+$('toneReset').onclick=()=>api('/tone',{tone:0}).then(refresh);
+$('scoringBtn').onclick=()=>api('/scoring',{on:!scoring}).then(refresh);
+$('seekBar').onchange=()=>dur&&api('/seek',{ms:Math.round(($('seekBar').value/1000)*dur)});
+
+async function refresh(){
+  try{
+    const j=await api('/state');
+    $('conn').className='dot';
+    host=!!j.host;$('role').textContent=host?'Máy chủ':'Máy phụ';
+    curSong=j.current;tone=j.tone||0;dur=j.dur||0;pos=j.pos||0;paused=!!j.paused;scoring=j.scoring!==false;
+    $('curTitle').textContent=curSong?curSong.title:'Chưa có bài đang phát';
+    $('curSub').innerHTML=(tone?`<b>Tone ${tone>0?'+':''}${tone}</b> · `:'')+(curSong&&curSong.channel?curSong.channel:$('role').textContent);
+    $('favCurBtn').textContent=j.curFav?'❤️':'♡';
+    $('pauseBtn').textContent=paused?'▶':'⏸';
+    $('toneVal').textContent=(tone>0?'+':'')+tone;
+    $('scoreText').textContent=scoring?'Đang bật':'Đang tắt';
+    $('elapsed').textContent=fmt(pos);$('remain').textContent=dur?'−'+fmt(dur-pos):'--:--';
+    if(dur)$('seekBar').value=Math.round((pos/dur)*1000);
+    const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
+    if(curSong){const im=document.createElement('img');im.src='https://i.ytimg.com/vi/'+curSong.id+'/mqdefault.jpg';$('art').prepend(im);}
+    const sig=JSON.stringify(j.waiting);
+    if(sig!==waitingSig){waitingSig=sig;renderSongList($('waiting'),j.waiting,true);$('badge').hidden=!j.waiting.length;$('badge').textContent=j.waiting.length;}
+  }catch(_){$('conn').className='dot off';}
+}
+refresh();setInterval(refresh,1500);
+</script></body></html>
