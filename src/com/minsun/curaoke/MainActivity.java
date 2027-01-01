@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
 import android.net.Uri;
@@ -379,7 +380,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         b.setTextColor(Color.WHITE);
         b.setTextSize(13.5f);
         b.setPadding(dp(14), dp(6), dp(14), dp(6));
-        b.setBackground(roundBg(0xFF1F2536, 18));
+        b.setBackground(focusableBg(0xFF1F2536, 18));
         b.setOnClickListener(click);
         b.setFocusable(true);
         return b;
@@ -394,10 +395,23 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         b.setMinWidth(0);
         b.setMinHeight(0);
         b.setPadding(dp(12), dp(4), dp(12), dp(4));
-        b.setBackground(roundBg(bgColor, 10));
+        b.setBackground(focusableBg(bgColor, 10));
         b.setOnClickListener(click);
         b.setFocusable(true);
         return b;
+    }
+
+    private StateListDrawable focusableBg(int normalColor, int radiusDp) {
+        GradientDrawable focused = new GradientDrawable();
+        focused.setColor(normalColor);
+        focused.setCornerRadius(dp(radiusDp));
+        focused.setStroke(dp(2), Color.WHITE);
+
+        GradientDrawable normal = roundBg(normalColor, radiusDp);
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_focused}, focused);
+        sld.addState(new int[]{}, normal);
+        return sld;
     }
 
     private GradientDrawable roundBg(int color, int radiusDp) {
@@ -422,9 +436,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     }
 
     private void highlightTabs() {
-        tabSearchBtn.setBackground(roundBg(activeTab == TAB_SEARCH ? 0xFFFF5A36 : 0xFF1F2536, 18));
-        tabFavBtn.setBackground(roundBg(activeTab == TAB_FAV ? 0xFFFF5A36 : 0xFF1F2536, 18));
-        tabHistBtn.setBackground(roundBg(activeTab == TAB_HIST ? 0xFFFF5A36 : 0xFF1F2536, 18));
+        tabSearchBtn.setBackground(focusableBg(activeTab == TAB_SEARCH ? 0xFFFF5A36 : 0xFF1F2536, 18));
+        tabFavBtn.setBackground(focusableBg(activeTab == TAB_FAV ? 0xFFFF5A36 : 0xFF1F2536, 18));
+        tabHistBtn.setBackground(focusableBg(activeTab == TAB_HIST ? 0xFFFF5A36 : 0xFF1F2536, 18));
     }
 
     private void onLoginClicked() {
@@ -440,7 +454,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private void updateLoginButton() {
         boolean logged = YouTubeClient.isLoggedIn(this);
         loginBtn.setText(logged ? "YouTube: Đã đăng nhập ✓" : "Đăng nhập YouTube");
-        loginBtn.setBackground(roundBg(logged ? 0xFF216E39 : 0xFF2B3245, 18));
+        loginBtn.setBackground(focusableBg(logged ? 0xFF216E39 : 0xFF2B3245, 18));
     }
 
     @Override
@@ -829,7 +843,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     @Override
     public void setScoring(boolean on) {
         scoringEnabled = on;
-        main.post(() -> scoringBtn.setBackground(roundBg(on ? 0xFF216E39 : 0xFF262C3E, 10)));
+        main.post(() -> scoringBtn.setBackground(focusableBg(on ? 0xFF216E39 : 0xFF262C3E, 10)));
     }
 
     @Override

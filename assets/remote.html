@@ -193,7 +193,7 @@ $('searchForm').onsubmit=async e=>{
   catch(err){$('results').innerHTML='<div class="empty">'+err.message+'</div>';}
 };
 
-[['applause','👏','Vỗ tay'],['cheer','🙌','Hò reo'],['whistle','😙','Huýt sáo'],['drum','🥁','Trống'],['horn','🎉','Kèn tiệc'],['kiss','😘','Hôn gió']].forEach(([t,ic,lb])=>{
+[['applause','👏','Vỗ tay'],['cheer','🙌','Hò reo'],['whistle','😙','Huýt sáo'],['laugh','😂','Cười'],['drum','🥁','Trống'],['badum','🤣','Ba dum'],['boo','😅','Xịt rồi'],['kiss','😘','Hôn gió'],['horn','🎉','Kèn tiệc']].forEach(([t,ic,lb])=>{
   const b=document.createElement('button');b.innerHTML=`<span>${ic}</span>${lb}`;
   b.onclick=()=>api('/cheer',{type:t}).catch(e=>msg(e.message));
   $('cheers').append(b);
