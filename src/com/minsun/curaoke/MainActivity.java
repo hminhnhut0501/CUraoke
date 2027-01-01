@@ -723,6 +723,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         WebView wv = new WebView(this);
         wv.setBackgroundColor(Color.BLACK);
         wv.setFocusable(false);
+        wv.setInitialScale(100);
         wv.setLayerType(View.LAYER_TYPE_NONE, null);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -730,6 +731,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setUserAgentString(
                 "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 "
@@ -804,6 +807,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 + "if(v&&((v.contentType&&/av01|av1|vp09|vp9|vp8/i.test(v.contentType))||(v.height&&v.height>1080))){"
                 + "return Promise.resolve({supported:false,smooth:false,powerEfficient:false});}return d(cfg);};}"
                 + "}"
+                + "if(document.head){var vm=document.querySelector('meta[name=\"viewport\"]');"
+                + "if(!vm){vm=document.createElement('meta');vm.name='viewport';document.head.appendChild(vm);}"
+                + "vm.content='width=1280,initial-scale=1.0,maximum-scale=1.0,user-scalable=no';}"
                 + "if(!document.getElementById('cu-fs-css')&&document.head){"
                 + "var s=document.createElement('style');s.id='cu-fs-css';"
                 + "s.textContent='html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important;width:100vw!important;height:100vh!important;}"
