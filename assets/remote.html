@@ -337,40 +337,47 @@ $('toneReset').onclick=()=>api('/tone',{tone:0}).then(refresh);
 $('scoringBtn').onclick=()=>api('/scoring',{on:!scoring}).then(refresh);
 $('seekBar').onchange=()=>dur&&api('/seek',{ms:Math.round(($('seekBar').value/1000)*dur)});
 
+function applyState(j){
+  $('conn').className='dot';
+  if(typeof j.host==='boolean'){host=j.host;$('role').textContent=host?'Máy chủ':'Máy phụ';}
+  curSong=j.current||null;tone=j.tone||0;dur=j.dur||0;pos=j.pos||0;paused=!!j.paused;scoring=j.scoring!==false;
+  $('curTitle').textContent=curSong?curSong.title:'Chưa có bài đang phát';
+  $('curSub').innerHTML=(tone?`<b>Tone ${tone>0?'+':''}${tone}</b> · `:'')+(curSong&&curSong.channel?curSong.channel:$('role').textContent);
+  $('favCurBtn').classList.toggle('active',!!j.curFav);
+  $('pauseBtn').innerHTML='';$('pauseBtn').appendChild(svgIcon(paused?'play':'pause'));
+  $('toneVal').textContent=(tone>0?'+':'')+tone;
+  $('scoreText').textContent=scoring?'Đang bật':'Đang tắt';
+  $('scoringBtn').textContent=scoring?'Đang bật':'Đang tắt';
+  $('scoringBtn').classList.toggle('on',scoring);
+  $('elapsed').textContent=fmt(pos);$('remain').textContent=dur?'−'+fmt(dur-pos):'--:--';
+  $('seekBar').value=dur?Math.round((pos/dur)*1000):0;
+  const nextId=curSong?curSong.id:'';
+  if(nextId!==lastCurId){
+    lastCurId=nextId;
+    const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
+    if(curSong){const im=document.createElement('img');im.src='https://i.ytimg.com/vi/'+curSong.id+'/mqdefault.jpg';$('art').prepend(im);}
+  }
+  const sig=JSON.stringify(j.waiting||[]);
+  if(sig!==waitingSig){waitingSig=sig;renderSongList($('waiting'),j.waiting||[],true);$('badge').hidden=!(j.waiting&&j.waiting.length);$('badge').textContent=(j.waiting||[]).length;}
+}
 async function refresh(){
   try{
     const j=await api('/state');
-    $('conn').className='dot';
-    host=!!j.host;$('role').textContent=host?'Máy chủ':'Máy phụ';
-    curSong=j.current;tone=j.tone||0;dur=j.dur||0;pos=j.pos||0;paused=!!j.paused;scoring=j.scoring!==false;
-    $('curTitle').textContent=curSong?curSong.title:'Chưa có bài đang phát';
-    $('curSub').innerHTML=(tone?`<b>Tone ${tone>0?'+':''}${tone}</b> · `:'')+(curSong&&curSong.channel?curSong.channel:$('role').textContent);
-    $('favCurBtn').classList.toggle('active',!!j.curFav);
-    $('pauseBtn').replaceChildren(svgIcon(paused?'play':'pause'));
-    $('toneVal').textContent=(tone>0?'+':'')+tone;
-    $('scoreText').textContent=scoring?'Đang bật':'Đang tắt';
-    $('scoringBtn').textContent=scoring?'Đang bật':'Đang tắt';
-    $('scoringBtn').classList.toggle('on',scoring);
-    $('elapsed').textContent=fmt(pos);$('remain').textContent=dur?'−'+fmt(dur-pos):'--:--';
-    $('seekBar').value=dur?Math.round((pos/dur)*1000):0;
-    const nextId=curSong?curSong.id:'';
-    if(nextId!==lastCurId){
-      lastCurId=nextId;
-      const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
-      if(curSong){const im=document.createElement('img');im.src='https://i.ytimg.com/vi/'+curSong.id+'/mqdefault.jpg';$('art').prepend(im);}
-    }
-    const sig=JSON.stringify(j.waiting);
-    if(sig!==waitingSig){waitingSig=sig;renderSongList($('waiting'),j.waiting,true);$('badge').hidden=!j.waiting.length;$('badge').textContent=j.waiting.length;}
+    applyState(j);
   }catch(e){$('conn').className='dot off';if(e&&e.message&&e.message.includes('quét lại'))$('message').textContent=e.message;}
 }
-let pollTimer=0,polling=false;
-async function poll(){
-  if(polling)return;
-  polling=true;clearTimeout(pollTimer);
-  try{await refresh();}finally{polling=false;pollTimer=setTimeout(poll,document.hidden?4000:1200);}
+let es=null;
+function connectSSE(){
+  if(!window.EventSource)return;
+  if(es){try{es.close();}catch(_){}}
+  es=new EventSource('/events?token='+encodeURIComponent(token)+'&phone='+encodeURIComponent(phone));
+  es.onmessage=e=>{try{applyState(JSON.parse(e.data));}catch(_){}};
+  es.onerror=()=>{setTimeout(()=>{if(!document.hidden)connectSSE();},2500);};
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
-window.addEventListener('focus',poll);
-window.addEventListener('pageshow',poll);
-poll();
+connectSSE();
+refresh();
+setInterval(()=>{if(!document.hidden)refresh();},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();connectSSE();}});
+window.addEventListener('focus',()=>{refresh();});
+window.addEventListener('pageshow',()=>{refresh();connectSSE();});
 </script></body></html>

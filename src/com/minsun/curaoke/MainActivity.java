@@ -307,6 +307,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             queueStatusView.setText(cnt > 0
                     ? ("Đang có " + cnt + " bài trong hàng chờ")
                     : "Sẵn sàng — chọn bài trên điện thoại để bắt đầu");
+            if (server != null) server.broadcastState();
         });
     }
 
@@ -492,6 +493,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             webPosMs = pos;
             webDurMs = dur;
             webPaused = paused;
+            if (server != null) server.broadcastState();
         }
 
         @JavascriptInterface
@@ -746,12 +748,14 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             applyToneToPlayer();
             String label = (toneSemitones > 0 ? "+" : "") + toneSemitones;
             showHud("Tone: " + label, 2500);
+            if (server != null) server.broadcastState();
         });
     }
 
     @Override
     public void setScoring(boolean on) {
         scoringEnabled = on;
+        if (server != null) server.broadcastState();
     }
 
     @Override

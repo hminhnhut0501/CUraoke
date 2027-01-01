@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Lightweight embedded LAN HTTP server (port 8686) for phone QR remote control.
@@ -52,6 +53,7 @@ public final class KaraokeServer {
     private final Controller ctl;
     private final String token;
     private final Set<String> phones = new LinkedHashSet<>();
+    private final CopyOnWriteArrayList<OutputStream> sseClients = new CopyOnWriteArrayList<>();
     private String hostPhone = null;
     private volatile boolean running = false;
     private ServerSocket serverSocket;
@@ -105,10 +107,33 @@ public final class KaraokeServer {
 
     public void stop() {
         running = false;
+        for (OutputStream os : sseClients) {
+            try { os.close(); } catch (Throwable ignored) { }
+        }
+        sseClients.clear();
         try {
             if (serverSocket != null) serverSocket.close();
         } catch (Throwable ignored) {
         }
+    }
+
+    public void broadcastState() {
+        if (sseClients.isEmpty()) return;
+        final String payload = "data: " + ctl.buildState(true).toString() + "\n\n";
+        final byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        new Thread(() -> {
+            for (OutputStream os : sseClients) {
+                try {
+                    synchronized (os) {
+                        os.write(bytes);
+                        os.flush();
+                    }
+                } catch (Throwable e) {
+                    sseClients.remove(os);
+                    try { os.close(); } catch (Throwable ignored) { }
+                }
+            }
+        }, "curaoke-sse-push").start();
     }
 
     private void handleClient(Socket sock) {
@@ -176,6 +201,32 @@ public final class KaraokeServer {
             boolean isHost = registerPhone(phone);
             if (phone != null && !phone.isEmpty() && !phones.contains(phone) && phones.size() >= 5) {
                 sendJson(out, 200, "{\"full\":true}");
+                return;
+            }
+
+            if ("/events".equals(path)) {
+                s.setSoTimeout(0);
+                String hdrs = "HTTP/1.1 200 OK\r\n"
+                        + "Content-Type: text/event-stream; charset=UTF-8\r\n"
+                        + "Cache-Control: no-store, no-cache\r\n"
+                        + "Connection: keep-alive\r\n\r\n";
+                out.write(hdrs.getBytes(StandardCharsets.US_ASCII));
+                String init = "data: " + ctl.buildState(isHost).toString() + "\n\n";
+                out.write(init.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                sseClients.add(out);
+                try {
+                    while (running && !s.isClosed()) {
+                        Thread.sleep(15000L);
+                        synchronized (out) {
+                            out.write(": ping\n\n".getBytes(StandardCharsets.US_ASCII));
+                            out.flush();
+                        }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    sseClients.remove(out);
+                }
                 return;
             }
 
