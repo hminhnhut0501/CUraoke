@@ -214,7 +214,7 @@ const token=new URLSearchParams(location.search).get('token')||'';
 const $=id=>document.getElementById(id);
 let phone=localStorage.getItem('curaoke_phone');
 if(!phone){phone=Math.random().toString(36).slice(2);localStorage.setItem('curaoke_phone',phone);}
-let curSong=null,tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='';
+let curSong=null,lastCurId='',tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='';
 
 function svgIcon(name){
   const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -225,6 +225,7 @@ async function api(path,data){
   const sep=path.includes('?')?'&':'?';
   const r=await fetch(path+sep+'token='+encodeURIComponent(token)+'&phone='+encodeURIComponent(phone),
     data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
+  if(r.status===403)throw Error('Hết phiên — hãy quét lại QR trên TV');
   const j=await r.json();
   if(!r.ok)throw Error(j.error||'Lỗi kết nối TV');
   return j;
@@ -324,11 +325,15 @@ async function refresh(){
     $('scoringBtn').classList.toggle('on',scoring);
     $('elapsed').textContent=fmt(pos);$('remain').textContent=dur?'−'+fmt(dur-pos):'--:--';
     if(dur)$('seekBar').value=Math.round((pos/dur)*1000);
-    const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
-    if(curSong){const im=document.createElement('img');im.src='https://i.ytimg.com/vi/'+curSong.id+'/mqdefault.jpg';$('art').prepend(im);}
+    const nextId=curSong?curSong.id:'';
+    if(nextId!==lastCurId){
+      lastCurId=nextId;
+      const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
+      if(curSong){const im=document.createElement('img');im.src='https://i.ytimg.com/vi/'+curSong.id+'/mqdefault.jpg';$('art').prepend(im);}
+    }
     const sig=JSON.stringify(j.waiting);
     if(sig!==waitingSig){waitingSig=sig;renderSongList($('waiting'),j.waiting,true);$('badge').hidden=!j.waiting.length;$('badge').textContent=j.waiting.length;}
-  }catch(_){$('conn').className='dot off';}
+  }catch(e){$('conn').className='dot off';if(e&&e.message&&e.message.includes('quét lại'))$('message').textContent=e.message;}
 }
 refresh();setInterval(refresh,1500);
 </script></body></html>

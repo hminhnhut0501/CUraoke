@@ -50,7 +50,7 @@ public final class KaraokeServer {
     private int boundPort = DEFAULT_PORT;
     private final Context ctx;
     private final Controller ctl;
-    private final String token = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    private final String token;
     private final Set<String> phones = new LinkedHashSet<>();
     private String hostPhone = null;
     private volatile boolean running = false;
@@ -60,6 +60,13 @@ public final class KaraokeServer {
     public KaraokeServer(Context ctx, Controller ctl) {
         this.ctx = ctx.getApplicationContext();
         this.ctl = ctl;
+        android.content.SharedPreferences sp = this.ctx.getSharedPreferences("curaoke_srv", Context.MODE_PRIVATE);
+        String saved = sp.getString("token", "");
+        if (saved.isEmpty()) {
+            saved = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+            sp.edit().putString("token", saved).apply();
+        }
+        this.token = saved;
         this.remoteHtmlBytes = loadAssetBytes(this.ctx.getAssets(), "remote.html");
     }
 
