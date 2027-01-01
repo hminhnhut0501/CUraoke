@@ -76,20 +76,19 @@ public final class QrGenerator {
                 }
             }
         }
-        // Format info for ECC=L (01), Mask=0 (000) -> 0x77c4 (15 bits MSB first)
+        // Format info for ECC=L (01), Mask=0 (000) -> 0x77c4 (LSB first per ISO/IEC 18004)
         int fmt = 0x77c4;
         for (int i = 0; i < 15; i++) {
-            boolean bit = ((fmt >> (14 - i)) & 1) != 0;
+            boolean bit = ((fmt >> i) & 1) != 0;
             if (i < 6) modules[8][i] = bit;
             else if (i < 8) modules[8][i + 1] = bit;
-            else modules[8][n - 15 + i] = bit;
+            else modules[14 - i][8] = bit;
 
             if (i < 8) modules[n - 1 - i][8] = bit;
-            else if (i == 8) modules[7][8] = bit;
-            else modules[14 - i][8] = bit;
+            else modules[8][n - 15 + i] = bit;
         }
 
-        int quiet = 2;
+        int quiet = 4;
         int total = n + quiet * 2;
         int scale = Math.max(2, sizePx / total);
         int imgSize = total * scale;

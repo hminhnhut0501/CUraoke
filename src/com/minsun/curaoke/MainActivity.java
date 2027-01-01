@@ -256,8 +256,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         qrRow.setGravity(Gravity.CENTER_VERTICAL);
         qrImageView = new ImageView(this);
         qrImageView.setBackgroundColor(Color.WHITE);
-        qrImageView.setPadding(dp(4), dp(4), dp(4), dp(4));
-        qrRow.addView(qrImageView, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        qrImageView.setPadding(dp(2), dp(2), dp(2), dp(2));
+        qrRow.addView(qrImageView, new LinearLayout.LayoutParams(dp(116), dp(116)));
 
         LinearLayout qrInfo = new LinearLayout(this);
         qrInfo.setOrientation(LinearLayout.VERTICAL);
