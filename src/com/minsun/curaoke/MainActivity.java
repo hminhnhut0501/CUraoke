@@ -106,10 +106,10 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
         // HUD top-left banner (shown when overlay is hidden)
         hudBanner = new TextView(this);
-        hudBanner.setTextColor(Color.WHITE);
+        hudBanner.setTextColor(0xFFF8FAFC);
         hudBanner.setTextSize(15f);
-        hudBanner.setPadding(dp(16), dp(10), dp(16), dp(10));
-        hudBanner.setBackground(roundBg(0xCC121622, 12));
+        hudBanner.setPadding(dp(18), dp(10), dp(18), dp(10));
+        hudBanner.setBackground(borderedCard(0xE60F0F23, 0xFF312E81, 14));
         hudBanner.setVisibility(View.GONE);
         FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -119,20 +119,20 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
         // Score overlay card
         scoreCardView = new TextView(this);
-        scoreCardView.setTextColor(Color.WHITE);
+        scoreCardView.setTextColor(0xFFF8FAFC);
         scoreCardView.setTextSize(26f);
         scoreCardView.setGravity(Gravity.CENTER);
-        scoreCardView.setPadding(dp(36), dp(24), dp(36), dp(24));
-        scoreCardView.setBackground(roundBg(0xEE181C2B, 22));
+        scoreCardView.setPadding(dp(40), dp(26), dp(40), dp(26));
+        scoreCardView.setBackground(borderedCard(0xF21B1B30, 0xFF22C55E, 22));
         scoreCardView.setVisibility(View.GONE);
         FrameLayout.LayoutParams scoreLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(scoreCardView, scoreLp);
 
-        // Main Karaoke Hub Overlay
+        // Main Karaoke Hub Overlay (UI/UX Pro Max Dark OLED Indigo + Green Accent)
         overlayRoot = new LinearLayout(this);
         overlayRoot.setOrientation(LinearLayout.VERTICAL);
-        overlayRoot.setBackgroundColor(0xE80D1018);
+        overlayRoot.setBackgroundColor(0xF20F0F23);
         overlayRoot.setPadding(dp(24), dp(18), dp(24), dp(18));
 
         // Top Bar
@@ -142,8 +142,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
         TextView brand = new TextView(this);
         brand.setText("CUraoke");
-        brand.setTextColor(0xFFFF6B47);
-        brand.setTextSize(22f);
+        brand.setTextColor(0xFF22C55E);
+        brand.setTextSize(23f);
         brand.setTypeface(null, android.graphics.Typeface.BOLD);
         topBar.addView(brand);
 
@@ -185,20 +185,20 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchInput = new EditText(this);
         searchInput.setHint("Nhập tên bài hát karaoke...");
-        searchInput.setHintTextColor(0xFF888C99);
-        searchInput.setTextColor(Color.WHITE);
+        searchInput.setHintTextColor(0xFF94A3B8);
+        searchInput.setTextColor(0xFFF8FAFC);
         searchInput.setTextSize(15f);
         searchInput.setSingleLine(true);
-        searchInput.setBackground(roundBg(0xFF1A1F2E, 10));
+        searchInput.setBackground(borderedCard(0xFF1B1B30, 0xFF312E81, 12));
         searchInput.setPadding(dp(14), dp(8), dp(14), dp(8));
-        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
-        Button goSearchBtn = makeActionBtn("Tìm", 0xFFFF5A36, v -> performSearch(searchInput.getText().toString()));
-        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+        Button goSearchBtn = makePrimaryBtn("Tìm", v -> performSearch(searchInput.getText().toString()));
+        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
         goLp.leftMargin = dp(8);
         searchRow.addView(goSearchBtn, goLp);
 
-        Button toggleKbBtn = makeActionBtn("Phím", 0xFF272D40, v ->
+        Button toggleKbBtn = makeActionBtn("Bàn phím", 0xFF27273B, v ->
                 keyboardBox.setVisibility(keyboardBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         searchRow.addView(toggleKbBtn, goLp);
         leftCol.addView(searchRow);
@@ -208,14 +208,14 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
         String[] chips = {"Nhạc trẻ", "Trữ tình", "Tone nữ", "Tone nam", "Remix", "Song ca"};
         for (String ch : chips) {
-            Button cb = makeActionBtn(ch, 0xFF1E2436, v -> {
+            Button cb = makeActionBtn(ch, 0xFF1B1B30, v -> {
                 String base = searchInput.getText().toString().trim();
                 String q = base.isEmpty() ? ("karaoke " + ch.toLowerCase()) : (base + " " + ch.toLowerCase());
                 performSearch(q);
             });
-            cb.setTextSize(12f);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
-            clp.rightMargin = dp(6);
+            cb.setTextSize(12.5f);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+            clp.rightMargin = dp(8);
             chipsRow.addView(cb, clp);
         }
         LinearLayout.LayoutParams chipsLp = new LinearLayout.LayoutParams(
@@ -244,8 +244,8 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         // Right column: QR + Now Playing + Controls + Queue
         LinearLayout rightCol = new LinearLayout(this);
         rightCol.setOrientation(LinearLayout.VERTICAL);
-        rightCol.setBackground(roundBg(0xFF151926, 16));
-        rightCol.setPadding(dp(14), dp(14), dp(14), dp(14));
+        rightCol.setBackground(borderedCard(0xFF1B1B30, 0xFF312E81, 16));
+        rightCol.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.35f);
         rightLp.leftMargin = dp(18);
         body.addView(rightCol, rightLp);
@@ -278,24 +278,24 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
         nowTitleView = new TextView(this);
         nowTitleView.setText("Chưa có bài đang phát");
-        nowTitleView.setTextColor(0xFFFF8C69);
+        nowTitleView.setTextColor(0xFF22C55E);
         nowTitleView.setTextSize(13.5f);
         nowTitleView.setMaxLines(2);
         nowTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        nowTitleView.setPadding(0, dp(10), 0, dp(6));
+        nowTitleView.setPadding(0, dp(10), 0, dp(8));
         rightCol.addView(nowTitleView);
 
         // Quick playback & Tone controls
         LinearLayout ctlRow = new LinearLayout(this);
         ctlRow.setOrientation(LinearLayout.HORIZONTAL);
         ctlRow.setGravity(Gravity.CENTER_VERTICAL);
-        Button pauseB = makeActionBtn("⏯", 0xFF262C3E, v -> togglePause());
-        Button nextB = makeActionBtn("⏭", 0xFF262C3E, v -> playNext());
-        Button toneDownB = makeActionBtn("T−", 0xFF262C3E, v -> setTone(toneSemitones - 0.5f));
-        Button toneUpB = makeActionBtn("T+", 0xFF262C3E, v -> setTone(toneSemitones + 0.5f));
-        scoringBtn = makeActionBtn("Điểm", 0xFF216E39, v -> setScoring(!scoringEnabled));
+        Button pauseB = makeActionBtn("Dừng", 0xFF27273B, v -> togglePause());
+        Button nextB = makeActionBtn("Qua bài", 0xFF27273B, v -> playNext());
+        Button toneDownB = makeActionBtn("T−", 0xFF27273B, v -> setTone(toneSemitones - 0.5f));
+        Button toneUpB = makeActionBtn("T+", 0xFF27273B, v -> setTone(toneSemitones + 0.5f));
+        scoringBtn = makeActionBtn("Điểm", 0xFF166534, v -> setScoring(!scoringEnabled));
 
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
         cLp.rightMargin = dp(6);
         ctlRow.addView(pauseB, cLp);
         ctlRow.addView(nextB, cLp);
@@ -401,6 +401,30 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         return b;
     }
 
+    private Button makePrimaryBtn(String text, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(0xFF0F172A);
+        b.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.setTextSize(13f);
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setPadding(dp(14), dp(4), dp(14), dp(4));
+        b.setBackground(focusableBg(0xFF22C55E, 10));
+        b.setOnClickListener(click);
+        b.setFocusable(true);
+        return b;
+    }
+
+    private GradientDrawable borderedCard(int fillColor, int strokeColor, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(fillColor);
+        gd.setStroke(dp(1), strokeColor);
+        gd.setCornerRadius(dp(radiusDp));
+        return gd;
+    }
+
     private StateListDrawable focusableBg(int normalColor, int radiusDp) {
         GradientDrawable focused = new GradientDrawable();
         focused.setColor(normalColor);
@@ -436,9 +460,9 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     }
 
     private void highlightTabs() {
-        tabSearchBtn.setBackground(focusableBg(activeTab == TAB_SEARCH ? 0xFFFF5A36 : 0xFF1F2536, 18));
-        tabFavBtn.setBackground(focusableBg(activeTab == TAB_FAV ? 0xFFFF5A36 : 0xFF1F2536, 18));
-        tabHistBtn.setBackground(focusableBg(activeTab == TAB_HIST ? 0xFFFF5A36 : 0xFF1F2536, 18));
+        tabSearchBtn.setBackground(focusableBg(activeTab == TAB_SEARCH ? 0xFF4338CA : 0xFF1B1B30, 18));
+        tabFavBtn.setBackground(focusableBg(activeTab == TAB_FAV ? 0xFF4338CA : 0xFF1B1B30, 18));
+        tabHistBtn.setBackground(focusableBg(activeTab == TAB_HIST ? 0xFF4338CA : 0xFF1B1B30, 18));
     }
 
     private void onLoginClicked() {
@@ -507,45 +531,46 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(8), dp(10), dp(8));
-            row.setBackground(roundBg(0xFF171C29, 10));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setBackground(borderedCard(0xFF1B1B30, 0x55312E81, 12));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(6);
+            rlp.bottomMargin = dp(8);
 
             LinearLayout info = new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
             TextView tvT = new TextView(this);
             tvT.setText(s.title);
-            tvT.setTextColor(Color.WHITE);
+            tvT.setTextColor(0xFFF8FAFC);
             tvT.setTextSize(14f);
             tvT.setMaxLines(2);
             tvT.setEllipsize(TextUtils.TruncateAt.END);
             TextView tvSub = new TextView(this);
             String sub = (s.len.isEmpty() ? "" : s.len + " · ") + s.channel;
             tvSub.setText(sub);
-            tvSub.setTextColor(0xFF8C94A8);
+            tvSub.setTextColor(0xFF94A3B8);
             tvSub.setTextSize(11.5f);
             info.addView(tvT);
             info.addView(tvSub);
             row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             boolean isFav = YouTubeClient.isFavorite(this, s.id);
-            Button favB = makeActionBtn(isFav ? "❤️" : "♡", 0xFF262C3E, null);
+            Button favB = makeActionBtn(isFav ? "Đã lưu" : "Lưu", isFav ? 0xFF4338CA : 0xFF27273B, null);
             favB.setOnClickListener(v -> {
                 boolean nowFav = YouTubeClient.toggleFavorite(this, s);
-                favB.setText(nowFav ? "❤️" : "♡");
+                favB.setText(nowFav ? "Đã lưu" : "Lưu");
+                favB.setBackground(focusableBg(nowFav ? 0xFF4338CA : 0xFF27273B, 10));
             });
 
-            Button addB = makeActionBtn("+ Chờ", 0xFF262C3E, v -> {
+            Button addB = makeActionBtn("+ Chờ", 0xFF27273B, v -> {
                 addSong(s);
                 Toast.makeText(this, "Đã thêm vào hàng chờ", Toast.LENGTH_SHORT).show();
             });
-            Button playB = makeActionBtn("Hát ngay", 0xFFFF5A36, v -> playSongNow(s));
+            Button playB = makePrimaryBtn("Hát ngay", v -> playSongNow(s));
 
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-            blp.leftMargin = dp(6);
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            blp.leftMargin = dp(8);
             row.addView(favB, blp);
             row.addView(addB, blp);
             row.addView(playB, blp);

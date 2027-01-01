@@ -1,73 +1,155 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e0e11">
+<meta name="theme-color" content="#0F0F23">
 <title>CUraoke Remote</title>
 <style>
+:root{
+  --bg:#0F0F23;--card:#1B1B30;--muted:#27273B;--border:#312E81;
+  --primary:#4338CA;--accent:#22C55E;--on-accent:#0F172A;
+  --fg:#F8FAFC;--fg-muted:#94A3B8;--danger:#EF4444;
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{color-scheme:dark}
-body{--bg:#0e0e11;--s1:#17171c;--s2:#23232b;--ink:#f4f4f6;--mute:#8d8d98;--line:#ffffff14;--acc:#ff5a36;margin:0 auto;max-width:640px;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:0 0 80px}
+body{
+  margin:0 auto;max-width:640px;min-height:100vh;
+  background:var(--bg);color:var(--fg);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+  padding:0 0 88px;
+}
 button,input{font:inherit;color:inherit;border:0;background:none;margin:0}
-button{cursor:pointer}
-.top{position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 16px;border-bottom:1px solid var(--line)}
+button{cursor:pointer;transition:transform .16s ease,background-color .16s ease,opacity .16s ease}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.top{
+  position:sticky;top:0;z-index:10;
+  background:#0F0F23F2;backdrop-filter:blur(12px);
+  padding:12px 16px;border-bottom:1px solid var(--border);
+}
 .now{display:flex;align-items:center;gap:12px}
-.art{position:relative;flex:0 0 112px;height:63px;border-radius:8px;overflow:hidden;background:var(--s2)}
-.art img{width:100%;height:100%;object-fit:cover}
-.dot{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:#30d158;box-shadow:0 0 0 2px var(--bg)}
-.dot.off{background:#ff453a}
+.art{position:relative;flex:0 0 104px;height:58px;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--border)}
+.art img{width:100%;height:100%;object-fit:cover;display:block}
+.dot{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.dot.off{background:var(--danger)}
 .info{flex:1;min-width:0}
-.t{font-size:15px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.sub{font-size:12.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sub b{color:var(--acc)}
-.btn-round{width:40px;height:40px;border-radius:50%;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
-.btn-play{background:var(--ink);color:var(--bg);font-weight:700}
-.seek{margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
-.seek input{flex:1;accent-color:var(--acc)}
-.msg{font-size:13px;color:var(--acc);text-align:center;min-height:18px;margin-top:4px}
-.tabs{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;display:flex;background:#141419ee;backdrop-filter:blur(12px);border-top:1px solid var(--line);z-index:20}
-.tabs button{flex:1;padding:10px 4px 12px;font-size:11.5px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
-.tabs button[aria-selected=true]{color:var(--acc);font-weight:600}
-.badge{background:var(--acc);color:#fff;border-radius:9px;padding:0 5px;font-size:10px;margin-left:3px}
+.t{font-size:15px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sub{font-size:12.5px;color:var(--fg-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub b{color:var(--accent)}
+
+.icon-btn{
+  min-width:44px;min-height:44px;border-radius:50%;
+  background:var(--muted);color:var(--fg);
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.icon-btn:active{transform:scale(.94)}
+.btn-play{background:var(--accent);color:var(--on-accent);font-weight:700}
+.btn-play svg{fill:currentColor;stroke:none}
+.btn-fav.active{color:var(--danger);background:#EF444422}
+.btn-fav.active svg{fill:currentColor}
+
+.seek{margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.seek input{flex:1;height:24px;accent-color:var(--accent);cursor:pointer}
+.msg{font-size:13px;color:var(--accent);text-align:center;min-height:18px;margin-top:4px;font-weight:500}
+
+.tabs{
+  position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;
+  display:flex;background:#0F0F23F5;backdrop-filter:blur(14px);
+  border-top:1px solid var(--border);z-index:20;padding-bottom:env(safe-area-inset-bottom);
+}
+.tabs button{
+  flex:1;min-height:58px;padding:8px 4px;font-size:11.5px;color:var(--fg-muted);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;position:relative;
+}
+.tabs button[aria-selected=true]{color:var(--accent);font-weight:600}
+.badge{
+  position:absolute;top:6px;right:calc(50% - 20px);
+  background:var(--accent);color:var(--on-accent);font-weight:700;
+  border-radius:10px;padding:0 5px;font-size:10px;line-height:16px;
+}
+
 .pane[hidden]{display:none}
-.search-box{padding:12px 16px;display:flex;gap:8px;position:sticky;top:114px;background:var(--bg);z-index:5}
-.search-box input{flex:1;height:42px;background:var(--s1);border-radius:10px;padding:0 12px;outline:none}
-.search-box button{height:42px;padding:0 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:0 16px 8px}
-.chips button{flex-shrink:0;padding:6px 12px;border-radius:16px;background:var(--s1);font-size:12.5px;color:#d0d0d8}
-.list{padding:4px 8px}
-.row{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid var(--line)}
-.thumb{position:relative;flex:0 0 96px;height:54px;border-radius:6px;overflow:hidden;background:var(--s2)}
-.thumb img{width:100%;height:100%;object-fit:cover}
-.len{position:absolute;right:3px;bottom:3px;background:#000c;padding:0 4px;border-radius:3px;font-size:10px}
-.acts{display:flex;gap:4px;flex-shrink:0}
-.acts button{width:34px;height:34px;border-radius:50%;background:var(--s2);font-size:15px}
-.acts .done{background:var(--acc);color:#fff}
-.card{margin:12px 16px;padding:14px;background:var(--s1);border-radius:14px}
-.card h3{margin:0 0 10px;font-size:13px;color:var(--mute);text-transform:uppercase}
-.ctl-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.search-box{padding:12px 16px 8px;display:flex;gap:8px;position:sticky;top:116px;background:var(--bg);z-index:5}
+.search-box input{
+  flex:1;height:46px;background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:0 14px;outline:none;color:var(--fg);
+}
+.search-box input::placeholder{color:var(--fg-muted)}
+.search-box button{
+  height:46px;padding:0 18px;border-radius:12px;background:var(--accent);
+  color:var(--on-accent);font-weight:700;display:inline-flex;align-items:center;gap:6px;
+}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{
+  flex-shrink:0;min-height:36px;padding:6px 14px;border-radius:18px;
+  background:var(--card);border:1px solid var(--border);font-size:13px;color:var(--fg);
+}
+.chips button:active{background:var(--primary)}
+
+.list{padding:4px 12px}
+.row{
+  display:flex;align-items:center;gap:12px;padding:10px;margin-bottom:8px;
+  background:var(--card);border:1px solid #312E8166;border-radius:12px;
+}
+.thumb{position:relative;flex:0 0 96px;height:54px;border-radius:8px;overflow:hidden;background:var(--muted)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.len{position:absolute;right:4px;bottom:4px;background:#0F0F23D9;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600}
+.acts{display:flex;gap:8px;flex-shrink:0}
+.acts .icon-btn{background:var(--muted)}
+.acts .done{background:var(--accent);color:var(--on-accent)}
+
+.card{margin:12px 16px;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.card h3{margin:0 0 12px;font-size:12.5px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:.6px}
+.ctl-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .stepper{display:flex;align-items:center;gap:10px}
-.stepper button{width:46px;height:40px;border-radius:10px;background:var(--s2);font-size:20px}
-.stepper output{min-width:44px;text-align:center;font-size:22px;font-weight:700}
-.cheers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.cheers button{height:60px;border-radius:10px;background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;gap:2px}
-.cheers button span{font-size:20px}
-.empty{padding:36px 16px;text-align:center;color:var(--mute)}
-.tag{display:inline-block;padding:0 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:var(--s2);margin-right:4px}
-.tag-nu{background:#ff375f26;color:#ff7a96}.tag-nam{background:#0a84ff26;color:#64a8ff}.tag-ca{background:#30d15826;color:#5ee08a}
+.stepper button{min-width:48px;min-height:44px;border-radius:10px;background:var(--muted);font-size:20px;font-weight:600}
+.stepper output{min-width:48px;text-align:center;font-size:22px;font-weight:700;color:var(--accent)}
+.pill-btn{min-height:44px;padding:0 16px;border-radius:10px;background:var(--muted);font-size:13.5px;font-weight:600}
+.pill-btn.on{background:var(--accent);color:var(--on-accent)}
+
+.cheers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cheers button{
+  min-height:64px;border-radius:12px;background:var(--muted);border:1px solid #312E8155;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:12.5px;font-weight:500;gap:4px;color:var(--fg);
+}
+.cheers button:active{background:var(--primary);transform:scale(.96)}
+.empty{padding:36px 16px;text-align:center;color:var(--fg-muted)}
+.tag{display:inline-block;padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:600;background:var(--muted);margin-right:4px}
+.tag-nu{background:#EF444428;color:#FCA5A5}.tag-nam{background:#4338CA44;color:#A5B4FC}.tag-ca{background:#22C55E28;color:#86EFAC}
 </style></head><body>
+
+<svg hidden>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-top" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+</svg>
+
 <div class="top" id="top">
   <div class="now">
     <div class="art" id="art"><span class="dot" id="conn"></span></div>
     <div class="info">
       <div class="t" id="curTitle">Chưa có bài đang phát</div>
-      <div class="sub" id="curSub">Quét QR thành công · <span id="role">Máy chủ</span></div>
+      <div class="sub" id="curSub">Đã kết nối TV · <span id="role">Máy chủ</span></div>
     </div>
-    <button class="btn-round" id="favCurBtn" title="Yêu thích">♡</button>
-    <button class="btn-round btn-play" id="pauseBtn">▶</button>
-    <button class="btn-round" id="nextBtn" title="Qua bài">⏭</button>
+    <button class="icon-btn btn-fav" id="favCurBtn" aria-label="Yêu thích"><svg><use href="#i-heart"/></svg></button>
+    <button class="icon-btn btn-play" id="pauseBtn" aria-label="Phát / Tạm dừng"><svg><use href="#i-play"/></svg></button>
+    <button class="icon-btn" id="nextBtn" aria-label="Qua bài"><svg><use href="#i-next"/></svg></button>
   </div>
   <div class="seek">
     <span id="elapsed">0:00</span>
-    <input type="range" id="seekBar" min="0" max="1000" value="0">
+    <input type="range" id="seekBar" min="0" max="1000" value="0" aria-label="Tua bài hát">
     <span id="remain">--:--</span>
   </div>
   <div class="msg" id="message"></div>
@@ -76,10 +158,10 @@ button{cursor:pointer}
 <div class="pane" id="pane-search">
   <form class="search-box" id="searchForm">
     <input id="query" type="search" placeholder="Tìm bài hát karaoke...">
-    <button type="submit">Tìm</button>
+    <button type="submit"><svg><use href="#i-search"/></svg>Tìm</button>
   </form>
   <div class="chips" id="chips"></div>
-  <div class="list" id="results"><div class="empty">Nhập tên bài hát hoặc ca sĩ để tìm trên YouTube</div></div>
+  <div class="list" id="results"><div class="empty">Nhập tên bài hát hoặc chọn thể loại phía trên</div></div>
 </div>
 
 <div class="pane" id="pane-queue" hidden>
@@ -99,18 +181,18 @@ button{cursor:pointer}
     <h3>Đổi Tone (Nửa cung)</h3>
     <div class="ctl-row">
       <div class="stepper">
-        <button id="toneDown">−</button>
+        <button id="toneDown" aria-label="Giảm tone">−</button>
         <output id="toneVal">0</output>
-        <button id="toneUp">+</button>
+        <button id="toneUp" aria-label="Tăng tone">+</button>
       </div>
-      <button class="btn-round" id="toneReset" style="width:auto;padding:0 14px;border-radius:10px;font-size:13px">Về gốc</button>
+      <button class="pill-btn" id="toneReset">Về gốc</button>
     </div>
   </div>
   <div class="card">
     <h3>Chấm điểm cuối bài</h3>
     <div class="ctl-row">
       <span id="scoreText">Đang bật</span>
-      <button class="btn-round" id="scoringBtn" style="width:auto;padding:0 14px;border-radius:10px;font-size:13px">Bật / Tắt</button>
+      <button class="pill-btn on" id="scoringBtn">Bật</button>
     </div>
   </div>
   <div class="card">
@@ -119,12 +201,12 @@ button{cursor:pointer}
   </div>
 </div>
 
-<nav class="tabs">
-  <button data-tab="search" aria-selected="true"><span>🔍</span>Tìm bài</button>
-  <button data-tab="queue"><span>📃</span>Hàng chờ<span class="badge" id="badge" hidden></span></button>
-  <button data-tab="fav"><span>❤️</span>Yêu thích</button>
-  <button data-tab="hist"><span>🕒</span>Lịch sử</button>
-  <button data-tab="ctrl"><span>🎛️</span>Tone & Vui</button>
+<nav class="tabs" role="tablist">
+  <button data-tab="search" aria-selected="true"><svg><use href="#i-search"/></svg>Tìm bài</button>
+  <button data-tab="queue"><svg><use href="#i-queue"/></svg>Hàng chờ<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="fav"><svg><use href="#i-heart"/></svg>Yêu thích</button>
+  <button data-tab="hist"><svg><use href="#i-hist"/></svg>Lịch sử</button>
+  <button data-tab="ctrl"><svg><use href="#i-sliders"/></svg>Tone & Vui</button>
 </nav>
 
 <script>
@@ -134,6 +216,11 @@ let phone=localStorage.getItem('curaoke_phone');
 if(!phone){phone=Math.random().toString(36).slice(2);localStorage.setItem('curaoke_phone',phone);}
 let curSong=null,tone=0,dur=0,pos=0,paused=true,scoring=true,host=true,waitingSig='';
 
+function svgIcon(name){
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const u=document.createElementNS('http://www.w3.org/2000/svg','use');
+  u.setAttribute('href','#i-'+name);s.append(u);return s;
+}
 async function api(path,data){
   const sep=path.includes('?')?'&':'?';
   const r=await fetch(path+sep+'token='+encodeURIComponent(token)+'&phone='+encodeURIComponent(phone),
@@ -151,6 +238,14 @@ function tagsHtml(title){
   if(/song\s*ca/.test(t))a.push('<span class="tag tag-ca">Song ca</span>');
   return a.join('');
 }
+function mkBtn(iconName,label,cls,onClick){
+  const b=document.createElement('button');
+  b.className='icon-btn'+(cls?' '+cls:'');
+  b.setAttribute('aria-label',label);
+  b.append(svgIcon(iconName));
+  b.onclick=onClick;
+  return b;
+}
 function renderSongList(el,list,isQueue){
   if(!list||!list.length){el.innerHTML='<div class="empty">Danh sách trống</div>';return;}
   el.innerHTML='';
@@ -160,13 +255,18 @@ function renderSongList(el,list,isQueue){
       <div class="info"><div class="t">${isQueue?(idx+1)+'. ':''}${s.title}</div><div class="sub">${tagsHtml(s.title)}${s.channel||''}</div></div>`;
     const acts=document.createElement('div');acts.className='acts';
     if(isQueue){
-      const b1=document.createElement('button');b1.textContent='▶';b1.title='Phát ngay';b1.onclick=()=>api('/play',{key:s.key}).then(refresh);
-      const b2=document.createElement('button');b2.textContent='⬆';b2.title='Ưu tiên';b2.onclick=()=>api('/priority',{key:s.key}).then(refresh);
-      const b3=document.createElement('button');b3.textContent='✕';b3.title='Xóa';b3.onclick=()=>api('/remove',{key:s.key}).then(refresh);
-      acts.append(b1,b2,b3);
+      acts.append(
+        mkBtn('play','Phát ngay','',()=>api('/play',{key:s.key}).then(refresh)),
+        mkBtn('top','Ưu tiên','',()=>api('/priority',{key:s.key}).then(refresh)),
+        mkBtn('trash','Xóa','',()=>api('/remove',{key:s.key}).then(refresh))
+      );
     }else{
-      const bf=document.createElement('button');bf.textContent='♡';bf.onclick=()=>{api('/favorite',s).then(r=>{bf.textContent=r.fav?'❤️':'♡';msg(r.fav?'Đã thêm Yêu thích':'Đã bỏ Yêu thích');});};
-      const ba=document.createElement('button');ba.textContent='+';ba.onclick=()=>{api('/add',s).then(()=>{ba.textContent='✓';ba.classList.add('done');msg('Đã thêm: '+s.title);refresh();}).catch(e=>msg(e.message));};
+      const bf=mkBtn('heart','Yêu thích','btn-fav',()=>{
+        api('/favorite',s).then(r=>{bf.classList.toggle('active',!!r.fav);msg(r.fav?'Đã lưu Yêu thích':'Đã bỏ Yêu thích');});
+      });
+      const ba=mkBtn('plus','Thêm vào hàng chờ','',()=>{
+        api('/add',s).then(()=>{ba.replaceChildren(svgIcon('check'));ba.classList.add('done');msg('Đã thêm: '+s.title);refresh();}).catch(e=>msg(e.message));
+      });
       acts.append(bf,ba);
     }
     row.append(acts);el.append(row);
@@ -193,15 +293,15 @@ $('searchForm').onsubmit=async e=>{
   catch(err){$('results').innerHTML='<div class="empty">'+err.message+'</div>';}
 };
 
-[['applause','👏','Vỗ tay'],['cheer','🙌','Hò reo'],['whistle','😙','Huýt sáo'],['laugh','😂','Cười'],['drum','🥁','Trống'],['badum','🤣','Ba dum'],['boo','😅','Xịt rồi'],['kiss','😘','Hôn gió'],['horn','🎉','Kèn tiệc']].forEach(([t,ic,lb])=>{
-  const b=document.createElement('button');b.innerHTML=`<span>${ic}</span>${lb}`;
+[['applause','Vỗ tay'],['cheer','Hò reo'],['whistle','Huýt sáo'],['laugh','Cười'],['drum','Trống'],['badum','Ba dum'],['boo','Xịt rồi'],['kiss','Hôn gió'],['horn','Kèn tiệc']].forEach(([t,lb])=>{
+  const b=document.createElement('button');b.append(svgIcon('spark'),document.createTextNode(lb));
   b.onclick=()=>api('/cheer',{type:t}).catch(e=>msg(e.message));
   $('cheers').append(b);
 });
 
 $('pauseBtn').onclick=()=>api('/pause',{}).then(refresh).catch(e=>msg(e.message));
 $('nextBtn').onclick=()=>api('/next',{}).then(refresh).catch(e=>msg(e.message));
-$('favCurBtn').onclick=()=>curSong&&api('/favorite',curSong).then(r=>{$('favCurBtn').textContent=r.fav?'❤️':'♡';msg(r.fav?'Đã lưu Yêu thích':'Đã bỏ Yêu thích');});
+$('favCurBtn').onclick=()=>curSong&&api('/favorite',curSong).then(r=>{$('favCurBtn').classList.toggle('active',!!r.fav);msg(r.fav?'Đã lưu Yêu thích':'Đã bỏ Yêu thích');});
 $('toneDown').onclick=()=>api('/tone',{tone:Math.max(-6,tone-0.5)}).then(refresh);
 $('toneUp').onclick=()=>api('/tone',{tone:Math.min(6,tone+0.5)}).then(refresh);
 $('toneReset').onclick=()=>api('/tone',{tone:0}).then(refresh);
@@ -216,10 +316,12 @@ async function refresh(){
     curSong=j.current;tone=j.tone||0;dur=j.dur||0;pos=j.pos||0;paused=!!j.paused;scoring=j.scoring!==false;
     $('curTitle').textContent=curSong?curSong.title:'Chưa có bài đang phát';
     $('curSub').innerHTML=(tone?`<b>Tone ${tone>0?'+':''}${tone}</b> · `:'')+(curSong&&curSong.channel?curSong.channel:$('role').textContent);
-    $('favCurBtn').textContent=j.curFav?'❤️':'♡';
-    $('pauseBtn').textContent=paused?'▶':'⏸';
+    $('favCurBtn').classList.toggle('active',!!j.curFav);
+    $('pauseBtn').replaceChildren(svgIcon(paused?'play':'pause'));
     $('toneVal').textContent=(tone>0?'+':'')+tone;
     $('scoreText').textContent=scoring?'Đang bật':'Đang tắt';
+    $('scoringBtn').textContent=scoring?'Đang bật':'Đang tắt';
+    $('scoringBtn').classList.toggle('on',scoring);
     $('elapsed').textContent=fmt(pos);$('remain').textContent=dur?'−'+fmt(dur-pos):'--:--';
     if(dur)$('seekBar').value=Math.round((pos/dur)*1000);
     const oldImg=$('art').querySelector('img');if(oldImg)oldImg.remove();
