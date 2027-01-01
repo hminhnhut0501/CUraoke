@@ -1,5 +1,6 @@
 package com.minsun.curaoke;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -22,6 +23,14 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -60,6 +69,13 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     private boolean surfaceReady = false;
     private MediaPlayer mediaPlayer;
     private volatile boolean playerPrepared = false;
+
+    private WebView fallbackWebView;
+    private boolean usingWebPlayer = false;
+    private volatile int webPosMs = 0;
+    private volatile int webDurMs = 0;
+    private volatile boolean webPaused = true;
+    private Bitmap emptyVideoPoster;
 
     private LinearLayout overlayRoot;
     private LinearLayout listContainer;
@@ -105,6 +121,11 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         surfaceHolder = surfaceView.getHolder();
         surfaceHolder.addCallback(this);
         root.addView(surfaceView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fallbackWebView = createFallbackWebView();
+        fallbackWebView.setVisibility(View.GONE);
+        root.addView(fallbackWebView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // HUD top-left banner (shown when overlay is hidden)
@@ -687,19 +708,120 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
         });
         new Thread(() -> {
             String streamUrl = YouTubeClient.resolveStreamUrl(song.id);
-            if (streamUrl == null) {
-                main.post(() -> {
-                    overlayRoot.setVisibility(View.VISIBLE);
-                    Toast.makeText(this, "Không lấy được luồng phát bài này", Toast.LENGTH_SHORT).show();
-                });
-                return;
-            }
-            main.post(() -> startMediaPlayer(streamUrl));
+            main.post(() -> {
+                if (streamUrl != null) {
+                    startMediaPlayer(streamUrl);
+                } else {
+                    startWebPlayer(song.id);
+                }
+            });
         }, "curaoke-play").start();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView createFallbackWebView() {
+        WebView wv = new WebView(this);
+        wv.setBackgroundColor(Color.BLACK);
+        wv.setFocusable(false);
+        WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setUserAgentString(
+                "Mozilla/5.0 (Linux armeabi-v7a; Android 14) Cobalt/25.lts.30.1030633-gold "
+                        + "(unlike Gecko) Starboard/16, Google_ATV_sabrina_2020/UTTC.250917.004 "
+                        + "(Google, Chromecast, Wireless)");
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+        wv.addJavascriptInterface(new WebBridge(), "CUraokeBridge");
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public Bitmap getDefaultVideoPoster() {
+                if (emptyVideoPoster == null || emptyVideoPoster.isRecycled()) {
+                    emptyVideoPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                    emptyVideoPoster.eraseColor(Color.TRANSPARENT);
+                }
+                return emptyVideoPoster;
+            }
+        });
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (uri != null && isBlockedAdUrl(uri)) {
+                    return new WebResourceResponse("text/plain", "utf-8", 204, "No Content",
+                            null, new java.io.ByteArrayInputStream(new byte[0]));
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                injectWebPlayerHooks(view);
+            }
+        });
+        return wv;
+    }
+
+    private static boolean isBlockedAdUrl(Uri uri) {
+        String host = uri.getHost();
+        if (host == null) return false;
+        String h = host.toLowerCase(java.util.Locale.US);
+        if (h.contains("doubleclick.net") || h.contains("googlesyndication.com")
+                || h.contains("googleadservices.com") || h.contains("adservice.google.")) {
+            return true;
+        }
+        String path = uri.getPath();
+        return path != null && (path.contains("/pagead/") || path.contains("/api/stats/ads")
+                || path.contains("/ad_break") || path.contains("/get_midroll_info"));
+    }
+
+    private void injectWebPlayerHooks(WebView wv) {
+        if (wv == null) return;
+        String js = "(function(){if(window.__cuHook)return;window.__cuHook=true;"
+                + "if(window.MediaSource&&MediaSource.isTypeSupported){"
+                + "var o=MediaSource.isTypeSupported.bind(MediaSource);"
+                + "MediaSource.isTypeSupported=function(t){if(t&&/av01|av1|vp09|vp9|vp8/i.test(t))return false;return o(t);};}"
+                + "var s=document.createElement('style');s.textContent='html,body,video{background:#000!important;}';document.head&&document.head.appendChild(s);"
+                + "setInterval(function(){var v=document.querySelector('video');if(!v)return;"
+                + "if(!v.__cuBound){v.__cuBound=true;v.addEventListener('ended',function(){CUraokeBridge.onEnded();});}"
+                + "CUraokeBridge.onTime(Math.floor((v.currentTime||0)*1000),Math.floor((v.duration||0)*1000),!!v.paused);"
+                + "},800);})();";
+        wv.evaluateJavascript(js, null);
+    }
+
+    private void startWebPlayer(String videoId) {
+        releaseMediaPlayerOnly();
+        usingWebPlayer = true;
+        webPosMs = 0;
+        webDurMs = 0;
+        webPaused = false;
+        surfaceView.setVisibility(View.GONE);
+        fallbackWebView.setVisibility(View.VISIBLE);
+        fallbackWebView.loadUrl("https://www.youtube.com/tv#/watch?v=" + videoId);
+        showHud("♪ " + (currentSong != null ? currentSong.title : "") + " · OK: Tạm dừng · ◀: Chọn bài", 4000);
+    }
+
+    private final class WebBridge {
+        @JavascriptInterface
+        public void onTime(int pos, int dur, boolean paused) {
+            webPosMs = pos;
+            webDurMs = dur;
+            webPaused = paused;
+        }
+
+        @JavascriptInterface
+        public void onEnded() {
+            main.post(() -> onSongCompleted());
+        }
     }
 
     private void startMediaPlayer(String url) {
         releasePlayer();
+        usingWebPlayer = false;
+        fallbackWebView.setVisibility(View.GONE);
+        surfaceView.setVisibility(View.VISIBLE);
         try {
             playerPrepared = false;
             mediaPlayer = new MediaPlayer();
@@ -715,8 +837,11 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             });
             mediaPlayer.setOnCompletionListener(mp -> onSongCompleted());
             mediaPlayer.setOnErrorListener((mp, what, extra) -> {
-                main.post(() -> Toast.makeText(this, "Lỗi phát video (" + what + "), chuyển bài tiếp...", Toast.LENGTH_SHORT).show());
-                playNext();
+                if (currentSong != null) {
+                    main.post(() -> startWebPlayer(currentSong.id));
+                } else {
+                    playNext();
+                }
                 return true;
             });
             mediaPlayer.prepareAsync();
@@ -763,7 +888,7 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
 
     private final Runnable hideHudRunnable = () -> hudBanner.setVisibility(View.GONE);
 
-    private void releasePlayer() {
+    private void releaseMediaPlayerOnly() {
         playerPrepared = false;
         if (mediaPlayer != null) {
             try {
@@ -775,6 +900,16 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
             } catch (Throwable ignored) {
             }
             mediaPlayer = null;
+        }
+    }
+
+    private void releasePlayer() {
+        releaseMediaPlayerOnly();
+        if (usingWebPlayer && fallbackWebView != null) {
+            usingWebPlayer = false;
+            fallbackWebView.loadUrl("about:blank");
+            fallbackWebView.setVisibility(View.GONE);
+            surfaceView.setVisibility(View.VISIBLE);
         }
     }
 
@@ -792,7 +927,11 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
                 j.put("current", currentSong.toJson());
                 j.put("curFav", YouTubeClient.isFavorite(this, currentSong.id));
             }
-            if (mediaPlayer != null && playerPrepared) {
+            if (usingWebPlayer) {
+                j.put("pos", webPosMs);
+                j.put("dur", webDurMs);
+                j.put("paused", webPaused);
+            } else if (mediaPlayer != null && playerPrepared) {
                 j.put("pos", mediaPlayer.getCurrentPosition());
                 j.put("dur", mediaPlayer.getDuration());
                 j.put("paused", !mediaPlayer.isPlaying());
@@ -869,6 +1008,13 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     @Override
     public void togglePause() {
         main.post(() -> {
+            if (usingWebPlayer && fallbackWebView != null) {
+                fallbackWebView.evaluateJavascript(
+                        "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();",
+                        null);
+                showHud(webPaused ? "▶ TIẾP TỤC" : "⏸ TẠM DỪNG", 2500);
+                return;
+            }
             if (mediaPlayer == null || !playerPrepared) return;
             if (mediaPlayer.isPlaying()) {
                 mediaPlayer.pause();
@@ -901,6 +1047,12 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     @Override
     public void seekTo(long ms) {
         main.post(() -> {
+            if (usingWebPlayer && fallbackWebView != null) {
+                fallbackWebView.evaluateJavascript(
+                        "(function(){var v=document.querySelector('video');if(v)v.currentTime=" + (ms / 1000.0) + ";})();",
+                        null);
+                return;
+            }
             if (mediaPlayer != null && playerPrepared) {
                 mediaPlayer.seekTo((int) ms);
             }
@@ -1006,6 +1158,15 @@ public class MainActivity extends Activity implements KaraokeServer.Controller, 
     protected void onDestroy() {
         if (server != null) server.stop();
         releasePlayer();
+        if (emptyVideoPoster != null && !emptyVideoPoster.isRecycled()) {
+            emptyVideoPoster.recycle();
+            emptyVideoPoster = null;
+        }
+        if (fallbackWebView != null) {
+            fallbackWebView.stopLoading();
+            fallbackWebView.destroy();
+            fallbackWebView = null;
+        }
         super.onDestroy();
     }
 }
